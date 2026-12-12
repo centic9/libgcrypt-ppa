@@ -1,9 +1,126 @@
-libgcrypt20 (1.11.0-7+deb13u1) trixie-security; urgency=high
+libgcrypt20 (1.12.5-2) unstable; urgency=medium
 
-  * Non-maintainer upload by the Security Team.
-  * cipher:ecc: Fix decoding a point on Montgomery curve. (CVE-2026-41989)
+  * Cherry-pick two post-release fixes.
+  * Upload to unstable.
 
- -- Salvatore Bonaccorso <carnil@debian.org>  Tue, 19 May 2026 21:41:39 +0200
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 12 Dec 2026 13:02:29 +0100
+
+libgcrypt20 (1.12.5-1) experimental; urgency=medium
+
+  * New upstream release.
+  * Update copyright info.
+
+ -- Andreas Metzler <ametzler@debian.org>  Wed, 09 Dec 2026 18:08:45 +0100
+
+libgcrypt20 (1.12.4-2) unstable; urgency=medium
+
+  * Upload to unstable.
+
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 26 Sep 2026 14:04:37 +0200
+
+libgcrypt20 (1.12.4-1) experimental; urgency=medium
+
+  * New upstream bugfix release.
+
+ -- Andreas Metzler <ametzler@debian.org>  Tue, 22 Sep 2026 14:03:12 +0200
+
+libgcrypt20 (1.12.3-2) unstable; urgency=medium
+
+  * Upload to unstable.
+
+ -- Andreas Metzler <ametzler@debian.org>  Wed, 02 Sep 2026 18:30:39 +0200
+
+libgcrypt20 (1.12.3-1) experimental; urgency=medium
+
+  * New upstream release.
+
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 29 Aug 2026 11:26:01 +0200
+
+libgcrypt20 (1.12.2-1) unstable; urgency=medium
+
+  * New upstream release.
+
+ -- Andreas Metzler <ametzler@debian.org>  Tue, 21 Apr 2026 19:23:09 +0200
+
+libgcrypt20 (1.12.1-2) unstable; urgency=medium
+
+  * Upload to unstable.
+
+ -- Andreas Metzler <ametzler@debian.org>  Mon, 09 Mar 2026 18:14:34 +0100
+
+libgcrypt20 (1.12.1-1) experimental; urgency=medium
+
+  * New upstream release.
+    + Drop patches.
+
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 21 Feb 2026 11:40:56 +0100
+
+libgcrypt20 (1.12.0-2) experimental; urgency=medium
+
+  * update to GIT HEAD.
+
+ -- Andreas Metzler <ametzler@debian.org>  Thu, 05 Feb 2026 18:14:30 +0100
+
+libgcrypt20 (1.12.0-1) experimental; urgency=medium
+
+  * New upstream release.
+  * Unfuzz patches, drop superfluous ones
+  * Add new function gcry_kem_genkey() to symbol file.
+  * Bump libgpg-error-(mingw-w64-)dev b-d.
+  * Update copyright info.
+  * Set all symbol reqs to 1.12.0, new PK algo ML-DSA added.
+  * Update algorithm list in package description.
+    (Source: https://www.gnupg.org/software/libgcrypt/index.html)
+  * [lintian] drop Priority: optional from debian/control.
+  * [lintian] drop redundant Rules-Requires-Root: no.
+  * Bump Standards-Version.
+
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 31 Jan 2026 12:55:34 +0100
+
+libgcrypt20 (1.11.2-3) unstable; urgency=low
+
+  * Update to head of LIBGCRYPT-1.11-BRANCH
+    + 30_0001-Post-release-updates.patch
+    + 30_0002-mpi-Fix-redefinition-of-types.patch
+    + 30_0003-random-jent-Fix-for-jent_rng_is_initialized.patch
+    + 30_0004-random-jent-Fix-build-with-address-sanitizer.patch
+    + 30_0005-secmem-Handle-HAVE_BROKEN_MLOCK-for-the-case-with-AS.patch
+    + 30_0006-cipher-aria-Fix-compiler-error-on-NetBSD.patch
+
+ -- Andreas Metzler <ametzler@debian.org>  Thu, 06 Nov 2025 13:46:54 +0100
+
+libgcrypt20 (1.11.2-2) unstable; urgency=medium
+
+  * Upload to unstable.
+
+ -- Andreas Metzler <ametzler@debian.org>  Mon, 11 Aug 2025 13:20:44 +0200
+
+libgcrypt20 (1.11.2-1) experimental; urgency=medium
+
+  * New upstream release.
+    + Drop 30_add_missing_file_from_GIT.diff.
+    + Fixes FTBFS with gcc-15 on ppc64el and probably (no porter machine)
+      also on alpha. Closes: #1109071
+
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 09 Aug 2025 10:47:38 +0200
+
+libgcrypt20 (1.11.1-1) experimental; urgency=medium
+
+  * New upstream release.
+  * Update copyright info for new release.
+  * 30_add_missing_file_from_GIT.diff: Add cipher/simd-common-riscv.h which
+    was missing from the release tarball.
+  * Update symbol file for release.
+
+ -- Andreas Metzler <ametzler@debian.org>  Sun, 11 May 2025 14:32:14 +0200
+
+libgcrypt20 (1.11.0+git20250114-1) experimental; urgency=medium
+
+  * New upstream GIT snapshot from upstream LIBGCRYPT-1.11-BRANCH.
+    + Drop superfluous patches.
+    + Bump gcry_control() symbol dependency info.
+
+ -- Andreas Metzler <ametzler@debian.org>  Sat, 15 Mar 2025 07:42:49 +0100
 
 libgcrypt20 (1.11.0-7) unstable; urgency=medium
 

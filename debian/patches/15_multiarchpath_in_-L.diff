@@ -8,15 +8,20 @@ Forwarded: not-needed
 
 --- a/src/libgcrypt-config.in
 +++ b/src/libgcrypt-config.in
-@@ -164,9 +164,10 @@
+@@ -162,13 +162,15 @@ if test "$echo_cflags" = "yes"; then
+ fi
+ 
  if test "$echo_libs" = "yes"; then
      libdirs=""
      libs_final="$libs"
 +    debianmultiarch=`if command -v dpkg-architecture > /dev/null ; then dpkg-architecture -qDEB_HOST_MULTIARCH ; fi`
  
      # Set up `libdirs'.
--    if test "x$libdir" != "x/usr/lib" -a "x$libdir" != "x/lib"; then
-+    if test "x$libdir" != "x/usr/lib" -a "x$libdir" != "x/lib" -a "x$libdir" != "x/lib/${debianmultiarch}" ; then
+-    if test "x$libdir" != "x/usr/lib" && test "x$libdir" != "x/lib"; then
++    if test "x$libdir" != "x/usr/lib" && test "x$libdir" != "x/lib" &&\
++	    test "x$libdir" != "x/lib/${debianmultiarch}"; then
  	libdirs="-L$libdir"
      fi
  
+     # Set up `libs_final'.
+     #libs_final="$libs_final $gpg_error_libs"

@@ -438,7 +438,9 @@ _gcry_mpi_invm (gcry_mpi_t x, gcry_mpi_t a, gcry_mpi_t n)
 {
   mpi_ptr_t ap, xp;
 
-  if (!mpi_cmp_ui (a, 0))
+  /* Note that a zero may also be represented by an MPI without any
+     allocated limb.  */
+  if (!a->nlimbs || !_gcry_mpih_cmp_ui (a->d, a->nlimbs, 0))
     return 0; /* Inverse does not exists.  */
   if (!mpi_cmp_ui (n, 1))
     return 0; /* Inverse does not exists.  */
@@ -452,7 +454,7 @@ _gcry_mpi_invm (gcry_mpi_t x, gcry_mpi_t a, gcry_mpi_t n)
           MPN_COPY (ap, a->d, a->nlimbs);
         }
       else
-        ap = _gcry_mpih_mod (a->d, a->nlimbs, n->d, n->nlimbs);
+        ap = _gcry_mpih_mod_lli (a->d, a->nlimbs, n->d, n->nlimbs);
 
       xp = mpih_invm_odd (ap, n->d, n->nlimbs);
       _gcry_mpi_free_limb_space (ap, n->nlimbs);
@@ -506,7 +508,7 @@ _gcry_mpi_invm (gcry_mpi_t x, gcry_mpi_t a, gcry_mpi_t n)
       mpi_rshift (q, n, k);
 
       /* X2 = invm (A%Q, Q) */
-      ap = _gcry_mpih_mod (a->d, a->nlimbs, q->d, q->nlimbs);
+      ap = _gcry_mpih_mod_lli (a->d, a->nlimbs, q->d, q->nlimbs);
       x2p = mpih_invm_odd (ap, q->d, q->nlimbs);
       _gcry_mpi_free_limb_space (ap, q->nlimbs);
       if (!x2p)

@@ -56,7 +56,7 @@ _gcry_hash_selftest_check_one (int algo,
   if (_gcry_md_get_algo_dlen (algo) != expectlen)
     expect_xof = 1;
 
-  err = _gcry_md_open (&hd, algo, 0);
+  err = _gcry_md_open_internal (&hd, algo, 0, 0);
   if (err)
     return "gcry_md_open failed";
 
@@ -110,7 +110,7 @@ _gcry_hash_selftest_check_one (int algo,
 
 /* Common function to write a chunk of data to the transform function
    of a hash algorithm.  Note that the use of the term "block" does
-   not imply a fixed size block.  Note that we explicitly allow to use
+   not imply a fixed size block.  Note that we explicitly allow using
    this function after the context has been finalized; the result does
    not have any meaning but writing after finalize is sometimes
    helpful to mitigate timing attacks. */

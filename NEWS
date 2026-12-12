@@ -1,3 +1,416 @@
+Noteworthy changes in version 1.12.5 (2026-12-07)  [C29/A9/R0]
+-------------------------------------------------
+
+   - Fix macOS build and enable asm implementations.  [T8463]
+
+   - Fix poly1305-p10 wrong tag calculation for some inputs.  [T8515]
+
+   - Make sure GCRYCTL_CLOSE_RANDOM_DEVICE also finishs the nonce
+     buffer.  [T8533]
+
+   - Fix implicit rejection key in decapsulation of sntrup761.  [T8542]
+
+   - Fix keygrip computation for SAFECURVE when using compressed point
+     format.  [T8561]
+
+   - Use GCRYECC_FLAG_LEAST_LEAK for KEM ECDH.  [T8548]
+
+   - Fix key generation without a seed for ML-DSA.  [rCfe5e9b8d98]
+
+   - Fix NULL pointer dereference in mpi_invm for a 0.  [rCb1cde3c4f5]
+
+   - Validate input public key in elg_verify.  [T8580]
+
+   - Avoid calling BUG for a corrupted s-expression list.  [T8267]
+
+   - Fix DHKEM constant for the one with X448.  [8588]
+
+   - Validate public key when encrypting with Classic curves.  [T8589]
+
+ * Performance:
+
+   - aes: Various RISCV improvements.  [T8401]
+
+   - chacha20: Add RISC-V Zvkb intrinsics implementation.  [rC99e3d7d160]
+
+   - sha1: Add RISC-V Zvkb intrinsics implementation.  [rC5b9305f2ab]
+
+   - Allow key generation using standard strong random for Kyber when
+     using the transient-key flag.  [rC9e68214f70]
+
+   - Many more performance improvements, in particular for RISCV.
+
+ * Other:
+
+   - dilithium: Allow for an empty label parameter.
+     [rC57d00b4121,T8517]
+
+   - dilithium: Allow signing from unexpanded private key.  [T8517]
+
+   - salsa20: Allow setting block counter with 16-byte IV.  [rC6908b37af8]
+
+   - Allow zero size allocation for malloc and malloc_secure.  [T8575]
+
+   - Add input validations of FIPS-203 to ML-KEM.  [T8579]
+
+   - Add some more tests to the testdrv tool.  [rC0b6126786b]
+
+   - Add OIDs for AESWRAP and GCRY_PK_MLKEM.  [rC87e30dc3fd]
+
+
+ Release-info: https://dev.gnupg.org/T8451
+
+
+Noteworthy changes in version 1.12.4 (2026-09-11)  [C28/A8/R9]
+-------------------------------------------------
+
+ * Bug fixes:
+
+   * Fix build problem with some compiler versions related to SM4
+     instructions.  [rCf0bc379e0f]
+
+   * Fix padding in cSHAKE found by NIST ACVP conformance vectors.
+     [rCf54ce47180]
+
+   * Fix RSA PSS handling of huge salt lengths.  [T8377]
+
+   * Validate the length of hashed input for RSA PSS.  [T8391]
+
+   * Improve RSA OAEP decoder correctnes by validating an all-zero
+     padding.  [T8390]
+
+
+ Release-info: https://dev.gnupg.org/T8417
+
+
+Noteworthy changes in version 1.12.3 (2026-08-26)  [C28/A8/R8]
+-------------------------------------------------
+
+ * Bug fixes:
+
+   - Avoid theoretical drive-by loading of netapi32.dll and
+     shell32.dll.  [T8375]
+
+   - Validate hash algorithm for use with RSA modulus.  [T8376]
+
+   - Validate parameters of Balloon KDF.  [T8374,T8383]
+
+   - Validate parallelism of Argon2 KDF.  [T8373,T8382]
+
+   - Fix parsing quoted parts and CRLF/LFCR in s-expression.  [T8371]
+
+   - Support BUFLEN check for GCRYMPI_FMT_SSH.  [T8371]
+
+   - Fix RSA PSS verify message length checking.  [rC0d64fc228f]
+
+   - Avoid a NULL ptr deref due to a unsupported genkey flag for
+     ECC.  [rC3b259530bc]
+
+   - Assert 32 KiB input cap in gcm_ctr_encrypt.  [T8387]
+
+   - Fix assertion failure in OCB when a buffered block becomes block
+     65536.  [T8389]
+
+   - Fix OOB read in IMIT MAC verify of GOST28147.  [T8388]
+
+   - Fix CMAC block-count truncation for 64 GiB writes.  [T8384]
+
+   - Fix AEAD spurious byte-counter carry for 4 GiB adds.  [T8381]
+
+   - Validate all KEM input lengths.  [T8259]
+
+   - Add length check of DATALEN when parsing s-expression.  [T8267]
+
+   - Only accept canonical value for S with EdDSA.  [T8386]
+
+   - Only accept canonical signatures for RSA.  [T8392]
+
+   - Fix an assertion failure for invalid small-order Ed25519 public
+     keys.  [T8380]
+
+   - Validate length of supplied receiver public-key length in DHKEM
+     decapsulation.  [T8385]
+
+   - Use a more strict value for the PKCS#1 minimal frame length.
+     [T8393,T8394]
+
+ * Performance:
+
+   - Use just strong random for the Dilithium signature nonce and the
+     Kyber encapsulation coins.  [rC70ecc4e943,rCd7a3acc130]
+
+   - Allow internal users to skip fast random poll for ciphers and
+     hashes.  [rC75ff7a959b]
+
+   - Speedup sntrup761 by defer reduction in polynomial multiplication,
+     reading random with a single call, and reducing freeze helpers
+     w/o division.  [rCbaa3a6376b,rC3f2f39bf75,rC317c661b16]
+
+   - Avoid byte-wise load/store on RISC-V with Zicclsm.
+     [rCe18a5eb650]
+
+   - Use unaligned vector memory access on RSIV-V when supported.
+     [rCecaa3572e1]
+
+   - Add Intel SM4 instructions accelerated AVX512 and AVX2
+     implementation.  [rC14d1a882aa,rCdf44b486ba]
+
+   - Add Intel SM3 extension implementation.  [rC3f94b92e05]
+
+   - Add Intel SHA512 extension implementation.  [rC0f8a34038d]
+
+ * Other:
+
+   - kyber: Accept and return a seed using the gcry_pk_genkey API.
+     [rCe099ccfea9]
+
+   - Add curve "ietf25" as alternative to "Curve25519" with exact
+     RFC-8410 semantics.  The name "X25519" was already used as an
+     alias, thus this new name.  [rC997217e600]
+
+   - Add straight-line speculation hardening for function ends.
+     [rC9b684f4a44]
+
+   - Fix constant time memequal check for SM2.  [T8395]
+
+   - Add post-quantum algorithm benchmarking to bench-slope.
+
+   - Due to the minor API updates and but with no newer branch
+     released the SO name has been updated.  Update: Due to a
+     typo the revision part of the LD number is 8 and not 0.
+
+ Release-info: https://dev.gnupg.org/T8223
+
+
+Noteworthy changes in version 1.12.2 (2026-04-15)  [C27/A7/R2]
+-------------------------------------------------
+
+ * Bug fixes:
+
+   - Fix possible ECDH buffer overwrite with zeroes.  [T8211]
+
+   - Add a missing bounds check to the Dilithium context handling.
+     [T8208]
+
+   - Add point validation when using the new KEM interface.  [T8212]
+
+ * Other:
+
+   - Fix the dead-code of stronger_key_check for RSA.  [T8171]
+
+ Release-info: https://dev.gnupg.org/T8114
+
+
+Noteworthy changes in version 1.12.1 (2026-02-20)  [C27/A7/R1]
+-------------------------------------------------
+
+ * Bug fixes:
+
+   - Fix for aSmartOS (Solaris) build problem due to AVX2 changes.
+     [T8071]
+
+   - Fix a regression in gcry_mpi_ec_curve_point.  [T8080]
+
+   - Make sure to have MPI limbs pre-allocated in ECC and fix
+     Weierstrass curve use with PUBKEY_FLAG_PARAM.  [T8094]
+
+ * Other:
+
+    - Add MPI configuration for NetBSD m68k.  [T8069]
+
+
+ Release-info: https://dev.gnupg.org/T8067
+
+
+Noteworthy changes in version 1.12.0 (2026-01-29)  [C27/A7/R0]
+-------------------------------------------------
+
+ * New and extended interfaces:
+
+   - Allow access to the FIPS service indicator via the new
+     GCRYCTL_FIPS_SERVICE_INDICATOR control code.
+     [T7338,rCd0db6a5abf,rCf51f4e9893]
+
+   - Add GCRYCTL_FIPS_REJECT_NON_FIPS control code.  [T7338,rCe52adf0948]
+
+   - Add GCRY_FIPS_FLAG_REJECT_PK_FLAGS constant.  [T7338,rC0414e126b9]
+
+   - Make SHA-1 non-FIPS internally for the 1.12 API.  This introduces
+     the GCRY_FIPS_FLAG_REJECT_MD_SHA1 constant.  [rC4ee91a94bc]
+
+   - Add GCRY_FIPS_FLAG_REJECT_PK_FLAGS.  [rC0414e126b9]
+
+   - Provide macros for each KEM enum constant.  [rCe9b1c3ec91]
+
+   - Add Dilithium (ML-DSA) support.  [T7640]
+
+   - Support optional random-override and support byte string data.
+     [rCcbefff5fca,rC3bb4a54f43]
+
+ * Performance:
+
+   - Add VAES/AVX512 accelerated implementation for AES which boosts
+     OCB performance by about 2 times on AMD Zen5.  [rC9e3af928ee]
+
+   - Avoid AVX512/AVX2/SSSE3 for single block processing with Zen5 for
+     ChaCha20.  [rCc1d9fff3b2]
+
+   - Avoid AVX/AVX2/AVX512 when CPU has high vector inst latency like
+     Zen5 for Blake2.  [rCe5bc3b2826]
+
+   - Various optimizations for Camellia.
+     [rCf5848080d4,rCb9bafd6c6c,rC8b538a8c76]
+
+   - Add POLYVAL acceleration for RISC-V and GCM-SIV.  [rC00815c4207]
+
+   - Add RISC-V Zbb+Zbc implementation of CRC.  [rCab4fa2a19c]
+
+   - Add RISC-V vector cryptography implementation of GHASH.
+     [rCcc2a4b6388]
+
+   - Add RISC-V vector cryptography implementation of AES.
+     [rCb000ab6025]
+
+   - Add RISC-V vector cryptography implementations of SHA256 and
+     SHA512.  [rCcc1d5b0b5e]
+
+   - Add AVX2 and AVX512 code paths to improve CRC.  [rCc30788969d]
+
+ * Bug fixes:
+
+   - Use secure MPI in _gcry_mpi_assign_limb_space.  [rC6e77b09cff]
+
+   - Use CSIDL_COMMON_APPDATA instead of /etc on Windows.  [rCd5e3cbfd88]
+
+   - Apply a Kyber patch from upstream.  [rCbdc3724d72]
+
+   - Fix an edge case in Jent initialization.  [rC0ceca9993f]
+
+   - mceliece6688128f: Fix stack overflow crash on win64/wine
+     [rC5bd9320171]
+
+ * Other:
+
+  - Add support for IBM z/OS, fixing -lpthread check with glibc.
+    [rC5af59d8454]
+
+  - Introduce mpi_tfr and use it for point_tfr to decrease EM signal
+    and increase EM noise.  [rC4e65996bb8]
+
+  - Handle HAVE_BROKEN_MLOCK for the case of building with ASAN.
+    [T7889]
+
+  - Harden mask generation against branch optimization for several
+    algorithms.  [e.g. rC4012e9a037,rCbf7546c502,rC052b03fb0c]
+
+  - Improve constant-time operation for ECDSA.  [T7519,rC0bd4c77be6]
+
+
+ Changes also found in 1.11.2:
+
+ * Bug fixes:
+
+   - Fix link errors in regression test t-thread-local on some
+     platforms (e.g. NetBSD).  [T7634]
+
+   - Add missing file to allow building for RISC-V.  [T7647]
+
+   - Support secp256k1 by KEM API.  GnuPG has recently switched to use
+     the KEM interface and a few folks are using this curve.  [T7698]
+
+   - Fix a missing initialization in RSA's generate_fips.
+     [rG292cb75a72]
+
+ * Other:
+
+   - Silence GCC 15 warnings [rCd5fb7cd9b3,T7617]
+
+   - Provide a prototype for __udiv_qrnnd for PowerPC and Alpha which
+     is required due to GCC-15 changes.  [T7721]
+
+   - Add missing abi versions and machine tags for PowerPC assembly
+     with GCC-15.  [T7721]
+
+   - Use '.rodata' section for read-only data of poly1305-p10le.
+     [T7721]
+
+
+ Changes also found in 1.11.1:
+
+ * Bug fixes:
+
+   - Fix build regression on 32 bit Windows using Clang. [T7175]
+
+   - Fix build regression on macOS due to symbol naming.  [T7170]
+
+   - Fix Kyber secret-dependent branch introduced by recent versions
+     of Clang.  [rCf765778e82]
+
+   - Fix build regression due to the use of AVX512 in Blake.  [T7184]
+
+   - Do not build i386 asm on amd64 and vice versa.  [T7220]
+
+   - Fix build regression on armhf with gcc-14.  [T7226]
+
+   - Return the proper error code on malloc failure in hex2buffer.
+     [rCc51151f5b0]
+
+   - Fix long standing bug for PRIME % 2 == 0.  [rC639b0fca15]
+
+ * Performance:
+
+   - Add AES Vector Permute intrinsics implementation for AArch64.
+     [rC94a63aedbb]
+
+   - Add GHASH AArch64/SIMD intrinsics implementation.  [rCfec871fd18]
+
+   - Add RISC-V vector permute AES.  [rCb24ebd6163]
+
+   - Add GHASH RISC-V Zbb+Zbc implementation.  [rC0f1fec12b0]
+
+   - Add ChaCha20 RISC-V vector intrinsics implementation.
+     [rC8dbee93ac2]
+
+   - Add SHA3 acceleration for RISC-V Zbb extension.  [rC1a660068ba]
+
+ * Other:
+
+   - Add CET support for i386 and amd64 assembly.  [T7220]
+
+   - Add PAC/BTI support for AArch64 asm.  [T7220]
+
+   - Apply changes to Kyber from upstream for final FIPS 203.
+     [rCcc95c36e7f]
+
+   - Introduce an internal API for a revampled FIPS service indicator.
+     [T7340]
+
+   - Several improvements for constant time operation by the
+     introduction of Least Leak Intended (LLI) variants of internal
+     functions.  [T7519,T7490]
+
+   - Remove WindowsCE support.  [T7486]
+
+
+ * Interface changes relative to the 1.11.0 release:
+   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   GCRY_KEM_RAW_P256R1                   NEW enum and const.
+   GCRYCTL_FIPS_SERVICE_INDICATOR        NEW enum.
+   GCRYCTL_FIPS_REJECT_NON_FIPS          NEW enum.
+   GCRY_FIPS_FLAG_REJECT_PK_FLAGS        NEW const.
+   GCRY_FIPS_FLAG_REJECT_MD_SHA1         NEW const.
+
+
+ Release-info: https://dev.gnupg.org/T7643
+
+
+Release dates of 1.11 versions
+------------------------------
+
+ Version 1.11.2 (2025-08-04) https://dev.gnupg.org/T7642
+ Version 1.11.1 (2025-05-07) https://dev.gnupg.org/T7166
+
+
 Noteworthy changes in version 1.11.0 (2024-06-19)  [C25/A5/R0]
 -------------------------------------------------
 
@@ -279,6 +692,8 @@ Noteworthy changes in version 1.11.0 (2024-06-19)  [C25/A5/R0]
    GCRYCTL_ENABLE_M_GUARD                DEPRECATED feature.
    gcry_handler_log_t                    DEPRECATED type.
    gcry_set_log_handler                  DEPRECATED function.
+
+ Release-info: https://dev.gnupg.org/T7165
 
 
 Release dates of 1.10 versions
@@ -718,7 +1133,7 @@ Noteworthy changes in version 1.8.0 (2017-07-18)  [C22/A2/R0]
 
    - New function gcry_get_config.
 
-   - GCRYCTL_REINIT_SYSCALL_CLAMP allows to init nPth after Libgcrypt.
+   - GCRYCTL_REINIT_SYSCALL_CLAMP allows initializing nPth after Libgcrypt.
 
    - New global configuration file /etc/gcrypt/random.conf.
 
@@ -1382,7 +1797,7 @@ Noteworthy changes in version 1.3.1 (2007-10-26)
 Noteworthy changes in version 1.3.0 (2007-05-04)
 ------------------------------------------------
 
- * Changed the way the RNG gets initialized. This allows to keep it
+ * Changed the way the RNG gets initialized. This allows keeping it
    uninitialized as long as no random numbers are used.  To override
    this, the new macro gcry_fast_random_poll may be used.  It is in
    general a good idea to spread this macro into the application code
@@ -1414,7 +1829,7 @@ Noteworthy changes in version 1.3.0 (2007-05-04)
 
  * New configure option --enable-random-daemon to support a system
    wide random daemon.  The daemon code is experimental and not yet
-   very well working.  It will eventually allow to keep a global
+   very well working.  It will eventually allow keeping a global
    random pool for the sake of short living processes.
 
  * Non executable stack support is now used by default on systems

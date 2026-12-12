@@ -110,6 +110,12 @@ ELF(.size _gcry_sm4_aarch64_consts,.-_gcry_sm4_aarch64_consts)
         zip1 s2.2d, RTMP3.2d, RTMP1.2d;     \
         zip2 s3.2d, RTMP3.2d, RTMP1.2d;
 
+#define clear_volatile_vec_regs() \
+	CLEAR_REG(v0); CLEAR_REG(v1); CLEAR_REG(v2); CLEAR_REG(v3); \
+	CLEAR_REG(v4); CLEAR_REG(v5); CLEAR_REG(v6); \
+	/* v8-v15 are ABI callee saved. */ \
+	/* v16-v31 are loaded with non-secret (SM4 sbox). */
+
 
 .text
 
@@ -216,6 +222,7 @@ sm4_aarch64_crypt_blk1_4:
 
 .Lblk4_store_output_done:
     VPOP_ABI;
+    mov x0, #0;
     ret_spec_stop;
     CFI_ENDPROC();
 ELF(.size sm4_aarch64_crypt_blk1_4,.-sm4_aarch64_crypt_blk1_4;)
@@ -385,10 +392,12 @@ _gcry_sm4_aarch64_crypt_blk1_8:
 
 .Lblk8_store_output_done:
     VPOP_ABI;
+    clear_volatile_vec_regs();
     ldp x29, x30, [sp], #16;
     CFI_ADJUST_CFA_OFFSET(-16);
     CFI_RESTORE(x29);
     CFI_RESTORE(x30);
+    mov x0, #0;
     ret_spec_stop;
     CFI_ENDPROC();
 ELF(.size _gcry_sm4_aarch64_crypt_blk1_8,.-_gcry_sm4_aarch64_crypt_blk1_8;)
@@ -427,6 +436,7 @@ _gcry_sm4_aarch64_crypt:
 
 .Lcrypt_end:
     VPOP_ABI;
+    clear_volatile_vec_regs();
     ldp x29, x30, [sp], #16;
     CFI_ADJUST_CFA_OFFSET(-16);
     CFI_RESTORE(x29);
@@ -491,6 +501,7 @@ _gcry_sm4_aarch64_cbc_dec:
     st1 {RIV.16b}, [x3];
 
     VPOP_ABI;
+    clear_volatile_vec_regs();
     ldp x29, x30, [sp], #16;
     CFI_ADJUST_CFA_OFFSET(-16);
     CFI_RESTORE(x29);
@@ -554,6 +565,7 @@ _gcry_sm4_aarch64_cfb_dec:
     st1 {v0.16b}, [x3];
 
     VPOP_ABI;
+    clear_volatile_vec_regs();
     ldp x29, x30, [sp], #16;
     CFI_ADJUST_CFA_OFFSET(-16);
     CFI_RESTORE(x29);
@@ -583,30 +595,31 @@ _gcry_sm4_aarch64_ctr_enc:
 
     preload_sbox(x5);
 
-    ldp x7, x8, [x3];
-    rev x7, x7;
-    rev x8, x8;
+    ld1 {RIV.16b}, [x3];
+    rev16 RIV.16b, RIV.16b;
+
+    mov w7, #1;
 
 .Lctr_loop_blk:
     subs x4, x4, #8;
     bmi .Lctr_end;
 
-#define inc_le128(vctr)       \
-    mov vctr.d[1], x8;        \
-    mov vctr.d[0], x7;        \
-    adds x8, x8, #1;          \
-    adc x7, x7, xzr;          \
-    rev64 vctr.16b, vctr.16b;
+#define inc_be16(vctr)            \
+    rev16 vctr.16b, RIV.16b;      \
+    add RIV.8h, RIV.8h, RTMP0.8h;
+
+    movi RTMP0.16b, #0;
+    mov RTMP0.b[14], w7;
 
     /* construct CTRs */
-    inc_le128(v0);      /* +0 */
-    inc_le128(v1);      /* +1 */
-    inc_le128(v2);      /* +2 */
-    inc_le128(v3);      /* +3 */
-    inc_le128(v4);      /* +4 */
-    inc_le128(v5);      /* +5 */
-    inc_le128(v6);      /* +6 */
-    inc_le128(v7);      /* +7 */
+    inc_be16(v0);      /* +0 */
+    inc_be16(v1);      /* +1 */
+    inc_be16(v2);      /* +2 */
+    inc_be16(v3);      /* +3 */
+    inc_be16(v4);      /* +4 */
+    inc_be16(v5);      /* +5 */
+    inc_be16(v6);      /* +6 */
+    inc_be16(v7);      /* +7 */
 
     bl __sm4_crypt_blk8;
 
@@ -628,11 +641,11 @@ _gcry_sm4_aarch64_ctr_enc:
 
 .Lctr_end:
     /* store new CTR */
-    rev x7, x7;
-    rev x8, x8;
-    stp x7, x8, [x3];
+    rev16 RIV.16b, RIV.16b;
+    st1 {RIV.16b}, [x3];
 
     VPOP_ABI;
+    clear_volatile_vec_regs();
     ldp x29, x30, [sp], #16;
     CFI_ADJUST_CFA_OFFSET(-16);
     CFI_RESTORE(x29);

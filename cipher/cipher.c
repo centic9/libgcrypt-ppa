@@ -497,7 +497,7 @@ _gcry_cipher_open (gcry_cipher_hd_t *handle,
   if (mode >= GCRY_CIPHER_MODE_INTERNAL)
     rc = GPG_ERR_INV_CIPHER_MODE;
   else
-    rc = _gcry_cipher_open_internal (&h, algo, mode, flags);
+    rc = _gcry_cipher_open_internal (&h, algo, mode, flags, 1);
 
   *handle = rc ? NULL : h;
 
@@ -505,26 +505,107 @@ _gcry_cipher_open (gcry_cipher_hd_t *handle,
 }
 
 
+/* Return an error if the give cipher mode is non-FIPS compliant.  */
+static gcry_err_code_t
+cipher_modes_fips_compliance (enum gcry_cipher_modes mode)
+{
+  switch (mode)
+    {
+    case GCRY_CIPHER_MODE_ECB:
+    case GCRY_CIPHER_MODE_CBC:
+    case GCRY_CIPHER_MODE_CFB:
+    case GCRY_CIPHER_MODE_CFB8:
+    case GCRY_CIPHER_MODE_OFB:
+    case GCRY_CIPHER_MODE_CTR:
+    case GCRY_CIPHER_MODE_CCM:
+    case GCRY_CIPHER_MODE_XTS:
+    case GCRY_CIPHER_MODE_AESWRAP:
+      return 0;
+    case GCRY_CIPHER_MODE_NONE:
+    case GCRY_CIPHER_MODE_STREAM:
+    case GCRY_CIPHER_MODE_GCM:
+    case GCRY_CIPHER_MODE_POLY1305:
+    case GCRY_CIPHER_MODE_OCB:
+    case GCRY_CIPHER_MODE_EAX:
+    case GCRY_CIPHER_MODE_SIV:
+    case GCRY_CIPHER_MODE_GCM_SIV:
+      break;
+    }
+  return GPG_ERR_NOT_SUPPORTED;
+}
+
+
+/* This is similar to cipher_modes_fips_compliance but only for the
+ * internal modes (i.e. CMAC).  Return an error if the mode is
+ * non-FIPS compliant. */
+static gcry_err_code_t
+cipher_int_modes_fips_compliance (enum gcry_cipher_internal_modes mode)
+{
+  switch (mode)
+    {
+    case GCRY_CIPHER_MODE_INTERNAL:
+      break;
+    case GCRY_CIPHER_MODE_CMAC:
+      return 0;
+    }
+  return GPG_ERR_NOT_SUPPORTED;
+}
+
+
+/* Return an error if the give cipher mode is non-FIPS compliant. The
+ * mode is not an enum here so that we can use it for real modes and
+ * for internal modes.  */
+gcry_err_code_t
+_gcry_cipher_mode_fips_compliance (int mode)
+{
+  if (mode >= GCRY_CIPHER_MODE_INTERNAL)
+    return cipher_int_modes_fips_compliance (mode);
+  else
+    return cipher_modes_fips_compliance (mode);
+}
+
+
 gcry_err_code_t
 _gcry_cipher_open_internal (gcry_cipher_hd_t *handle,
-			    int algo, int mode, unsigned int flags)
+			    int algo, int mode, unsigned int flags,
+			    int fast_rnd_poll)
 {
-  int secure = (flags & GCRY_CIPHER_SECURE);
+  int secure = !!(flags & GCRY_CIPHER_SECURE);
   gcry_cipher_spec_t *spec;
   gcry_cipher_hd_t h = NULL;
   gcry_err_code_t err;
 
   /* If the application missed to call the random poll function, we do
      it here to ensure that it is used once in a while. */
-  _gcry_fast_random_poll ();
+  if (fast_rnd_poll)
+    _gcry_fast_random_poll ();
 
   spec = spec_from_algo (algo);
   if (!spec)
     err = GPG_ERR_CIPHER_ALGO;
   else if (spec->flags.disabled)
     err = GPG_ERR_CIPHER_ALGO;
-  else if (!spec->flags.fips && fips_mode ())
-    err = GPG_ERR_CIPHER_ALGO;
+  else if (fips_mode ())
+    {
+      if (!spec->flags.fips)
+        {
+          if (fips_check_rejection (GCRY_FIPS_FLAG_REJECT_CIPHER))
+            err = GPG_ERR_CIPHER_ALGO;
+          else
+            {
+              fips_service_indicator_mark_non_compliant ();
+              err = 0;
+            }
+        }
+      else if ((err = _gcry_cipher_mode_fips_compliance (mode)))
+        {
+          if (!fips_check_rejection (GCRY_FIPS_FLAG_REJECT_CIPHER_MODE))
+            {
+              fips_service_indicator_mark_non_compliant ();
+              err = 0;
+            }
+        }
+    }
   else
     err = 0;
 
@@ -628,8 +709,10 @@ _gcry_cipher_open_internal (gcry_cipher_hd_t *handle,
 
   if (! err)
     {
+      /* Second copy of context is kept for restoring on reset. */
+      size_t nctx = spec->flags.restore_ctx_on_reset ? 2 : 1;
       size_t size = (sizeof (*h)
-                     + 2 * spec->contextsize
+                     + nctx * spec->contextsize
                      - sizeof (cipher_context_alignment_t)
 #ifdef NEED_16BYTE_ALIGNED_CONTEXT
                      + 15  /* Space for leading alignment gap.  */
@@ -642,7 +725,7 @@ _gcry_cipher_open_internal (gcry_cipher_hd_t *handle,
 	case GCRY_CIPHER_MODE_XTS:
 	case GCRY_CIPHER_MODE_SIV:
 	  /* Additional cipher context for tweak. */
-	  size += 2 * spec->contextsize + 15;
+	  size += nctx * spec->contextsize + 15;
 	  break;
 
 	default:
@@ -690,13 +773,13 @@ _gcry_cipher_open_internal (gcry_cipher_hd_t *handle,
               break;
 
 	    case GCRY_CIPHER_MODE_XTS:
-	      tc = h->context.c + spec->contextsize * 2;
+	      tc = h->context.c + spec->contextsize * nctx;
 	      tc += (16 - (uintptr_t)tc % 16) % 16;
 	      h->u_mode.xts.tweak_context = tc;
 	      break;
 
 	    case GCRY_CIPHER_MODE_SIV:
-	      tc = h->context.c + spec->contextsize * 2;
+	      tc = h->context.c + spec->contextsize * nctx;
 	      tc += (16 - (uintptr_t)tc % 16) % 16;
 	      h->u_mode.siv.ctr_context = tc;
 	      break;
@@ -765,7 +848,12 @@ cipher_setkey (gcry_cipher_hd_t c, byte *key, size_t keylen)
 	     See "Implementation Guidance for FIPS 140-2, A.9 XTS-AES
 	     Key Generation Requirements" for details.  */
 	  if (buf_eq_const (key, key + keylen, keylen))
-	    return GPG_ERR_WEAK_KEY;
+            {
+              if (fips_check_rejection (GCRY_FIPS_FLAG_REJECT_CIPHER))
+                return GPG_ERR_WEAK_KEY;
+              else
+                fips_service_indicator_mark_non_compliant ();
+            }
 	}
     }
   else if (c->mode == GCRY_CIPHER_MODE_SIV)
@@ -782,9 +870,10 @@ cipher_setkey (gcry_cipher_hd_t c, byte *key, size_t keylen)
       int is_weak_key = (rc == GPG_ERR_WEAK_KEY);
 
       /* Duplicate initial context.  */
-      memcpy ((void *) ((char *) &c->context.c + c->spec->contextsize),
-              (void *) &c->context.c,
-              c->spec->contextsize);
+      if (c->spec->flags.restore_ctx_on_reset)
+        memcpy ((void *) ((char *) &c->context.c + c->spec->contextsize),
+                (void *) &c->context.c,
+                c->spec->contextsize);
       c->marks.key = 1;
 
       switch (c->mode)
@@ -822,8 +911,9 @@ cipher_setkey (gcry_cipher_hd_t c, byte *key, size_t keylen)
 	  if (!rc || (c->marks.allow_weak_key && rc == GPG_ERR_WEAK_KEY))
 	    {
 	      /* Duplicate initial tweak context.  */
-	      memcpy (c->u_mode.xts.tweak_context + c->spec->contextsize,
-		      c->u_mode.xts.tweak_context, c->spec->contextsize);
+	      if (c->spec->flags.restore_ctx_on_reset)
+		memcpy (c->u_mode.xts.tweak_context + c->spec->contextsize,
+			c->u_mode.xts.tweak_context, c->spec->contextsize);
 	    }
 	  else
 	    c->marks.key = 0;
@@ -835,8 +925,9 @@ cipher_setkey (gcry_cipher_hd_t c, byte *key, size_t keylen)
 	  if (!rc || (c->marks.allow_weak_key && rc == GPG_ERR_WEAK_KEY))
 	    {
 	      /* Duplicate initial CTR context.  */
-	      memcpy (c->u_mode.siv.ctr_context + c->spec->contextsize,
-		      c->u_mode.siv.ctr_context, c->spec->contextsize);
+	      if (c->spec->flags.restore_ctx_on_reset)
+		memcpy (c->u_mode.siv.ctr_context + c->spec->contextsize,
+			c->u_mode.siv.ctr_context, c->spec->contextsize);
 	    }
 	  else
 	    c->marks.key = 0;
@@ -903,9 +994,10 @@ cipher_reset (gcry_cipher_hd_t c)
   marks_key = c->marks.key;
   marks_allow_weak_key = c->marks.allow_weak_key;
 
-  memcpy (&c->context.c,
-	  (char *) &c->context.c + c->spec->contextsize,
-	  c->spec->contextsize);
+  if (c->spec->flags.restore_ctx_on_reset)
+    memcpy (&c->context.c,
+	    (char *) &c->context.c + c->spec->contextsize,
+	    c->spec->contextsize);
   memset (&c->marks, 0, sizeof c->marks);
   memset (c->u_iv.iv, 0, c->spec->blocksize);
   memset (c->lastiv, 0, c->spec->blocksize);
@@ -973,9 +1065,10 @@ cipher_reset (gcry_cipher_hd_t c)
       break;
 
     case GCRY_CIPHER_MODE_XTS:
-      memcpy (c->u_mode.xts.tweak_context,
-	      c->u_mode.xts.tweak_context + c->spec->contextsize,
-	      c->spec->contextsize);
+      if (c->spec->flags.restore_ctx_on_reset)
+	memcpy (c->u_mode.xts.tweak_context,
+		c->u_mode.xts.tweak_context + c->spec->contextsize,
+		c->spec->contextsize);
       break;
 
     case GCRY_CIPHER_MODE_SIV:
@@ -987,9 +1080,10 @@ cipher_reset (gcry_cipher_hd_t c)
 
         memset (&c->u_mode, 0, u_mode_head_length);
 
-	memcpy (c->u_mode.siv.ctr_context,
-		c->u_mode.siv.ctr_context + c->spec->contextsize,
-		c->spec->contextsize);
+	if (c->spec->flags.restore_ctx_on_reset)
+	  memcpy (c->u_mode.siv.ctr_context,
+		  c->u_mode.siv.ctr_context + c->spec->contextsize,
+		  c->spec->contextsize);
 
 	memcpy (c->u_mode.siv.s2v_d, c->u_mode.siv.s2v_zero_block,
 		GCRY_SIV_BLOCK_LEN);

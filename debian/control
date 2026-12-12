@@ -1,6 +1,5 @@
 Source: libgcrypt20
 Section: libs
-Priority: optional
 Maintainer: Debian GnuTLS Maintainers <pkg-gnutls-maint@lists.alioth.debian.org>
 Uploaders:
  Andreas Metzler <ametzler@debian.org>,
@@ -9,17 +8,16 @@ Uploaders:
  Simon Josefsson <simon@josefsson.org>,
 Build-Depends:
  debhelper-compat (= 13),
- libgpg-error-dev (>= 1.49),
+ libgpg-error-dev (>= 1.56),
 Build-Depends-Indep:
- libgpg-error-mingw-w64-dev (>= 1.49),
+ libgpg-error-mingw-w64-dev (>= 1.56),
  mingw-w64,
  texinfo,
  texlive-latex-base,
  texlive-plain-generic,
-Standards-Version: 4.7.0
+Standards-Version: 4.7.4
 Vcs-Git: https://salsa.debian.org/gnutls-team/libgcrypt.git -b branch1.6
 Vcs-Browser: https://salsa.debian.org/gnutls-team/libgcrypt/tree/branch1.6
-Rules-Requires-Root: no
 Homepage: https://gnupg.org/software/libgcrypt/
 
 Package: libgcrypt20-doc
@@ -43,11 +41,15 @@ Description: LGPL Crypto library - documentation
  ciphers, hash algorithms and public key signing algorithms have been
  implemented:
  .
- Arcfour, Blowfish, CAST5, DES, AES, Twofish, Serpent, rfc2268 (rc2), SEED,
- Poly1305, Camellia, ChaCha20, IDEA, Salsa, SM4, Blake-2, CRC, MD2, MD4, MD5,
- RIPE-MD160, SM3, SHA-1, SHA-256, SHA-512, SHA3-224, SHA3-256, SHA3-384,
- SHA3-512, SHAKE128, SHAKE256, Tiger, Whirlpool, DSA, DSA2, ElGamal, RSA, ECC
- (Curve25519, sec256k1, GOST R 34.10-2001 and GOST R 34.10-2012, etc.)
+ AES, Arcfour, Blowfish, Camellia, CAST5, ChaCha20 DES, GOST28147,
+ Salsa20, SEED, Serpent, Twofish, ECB, CFB, CBC, OFB, CTR, CCM, GCM, OCB,
+ POLY1305, AESWRAP, MD2, MD4, MD5, GOST R 34.11, RIPE-MD160, SHA-1,
+ SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA3-224, SHA3-256, SHA3-384,
+ SHA3-512, SHAKE-128, SHAKE-256, TIGER-192, Whirlpool, HMAC, CMAC,
+ GMAC-AES, GMAC-CAMELLIA, GMAC-TWOFISH, GMAC-SERPENT, GMAC-SEED,
+ Poly1305, Poly1305-AES, Poly1305-CAMELLIA, Poly1305-TWOFISH,
+ Poly1305-SERPENT, Poly1305-SEED, RSA, Elgamal, DSA, ECDSA, EdDSA, ECDH,
+ ML-DSA, ML-KEM, SNTRUP761, Classic McEliece
  .
  This package contains developer documentation.
 
@@ -72,11 +74,15 @@ Description: LGPL Crypto library - development files
  ciphers, hash algorithms and public key signing algorithms have been
  implemented:
  .
- Arcfour, Blowfish, CAST5, DES, AES, Twofish, Serpent, rfc2268 (rc2), SEED,
- Poly1305, Camellia, ChaCha20, IDEA, Salsa, SM4, Blake-2, CRC, MD2, MD4, MD5,
- RIPE-MD160, SM3, SHA-1, SHA-256, SHA-512, SHA3-224, SHA3-256, SHA3-384,
- SHA3-512, SHAKE128, SHAKE256, Tiger, Whirlpool, DSA, DSA2, ElGamal, RSA, ECC
- (Curve25519, sec256k1, GOST R 34.10-2001 and GOST R 34.10-2012, etc.)
+ AES, Arcfour, Blowfish, Camellia, CAST5, ChaCha20 DES, GOST28147,
+ Salsa20, SEED, Serpent, Twofish, ECB, CFB, CBC, OFB, CTR, CCM, GCM, OCB,
+ POLY1305, AESWRAP, MD2, MD4, MD5, GOST R 34.11, RIPE-MD160, SHA-1,
+ SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA3-224, SHA3-256, SHA3-384,
+ SHA3-512, SHAKE-128, SHAKE-256, TIGER-192, Whirlpool, HMAC, CMAC,
+ GMAC-AES, GMAC-CAMELLIA, GMAC-TWOFISH, GMAC-SERPENT, GMAC-SEED,
+ Poly1305, Poly1305-AES, Poly1305-CAMELLIA, Poly1305-TWOFISH,
+ Poly1305-SERPENT, Poly1305-SEED, RSA, Elgamal, DSA, ECDSA, EdDSA, ECDH,
+ ML-DSA, ML-KEM, SNTRUP761, Classic McEliece
  .
  This package contains header files and libraries for static linking.
 
@@ -95,11 +101,15 @@ Description: LGPL Crypto library - runtime library
  ciphers, hash algorithms and public key signing algorithms have been
  implemented:
  .
- Arcfour, Blowfish, CAST5, DES, AES, Twofish, Serpent, rfc2268 (rc2), SEED,
- Poly1305, Camellia, ChaCha20, IDEA, Salsa, SM4, Blake-2, CRC, MD2, MD4, MD5,
- RIPE-MD160, SM3, SHA-1, SHA-256, SHA-512, SHA3-224, SHA3-256, SHA3-384,
- SHA3-512, SHAKE128, SHAKE256, Tiger, Whirlpool, DSA, DSA2, ElGamal, RSA, ECC
- (Curve25519, sec256k1, GOST R 34.10-2001 and GOST R 34.10-2012, etc.)
+ AES, Arcfour, Blowfish, Camellia, CAST5, ChaCha20 DES, GOST28147,
+ Salsa20, SEED, Serpent, Twofish, ECB, CFB, CBC, OFB, CTR, CCM, GCM, OCB,
+ POLY1305, AESWRAP, MD2, MD4, MD5, GOST R 34.11, RIPE-MD160, SHA-1,
+ SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA3-224, SHA3-256, SHA3-384,
+ SHA3-512, SHAKE-128, SHAKE-256, TIGER-192, Whirlpool, HMAC, CMAC,
+ GMAC-AES, GMAC-CAMELLIA, GMAC-TWOFISH, GMAC-SERPENT, GMAC-SEED,
+ Poly1305, Poly1305-AES, Poly1305-CAMELLIA, Poly1305-TWOFISH,
+ Poly1305-SERPENT, Poly1305-SEED, RSA, Elgamal, DSA, ECDSA, EdDSA, ECDH,
+ ML-DSA, ML-KEM, SNTRUP761, Classic McEliece
 
 Package: libgcrypt20-udeb
 Section: debian-installer
@@ -114,11 +124,15 @@ Description: LGPL Crypto library - runtime library
  ciphers, hash algorithms and public key signing algorithms have been
  implemented:
  .
- Arcfour, Blowfish, CAST5, DES, AES, Twofish, Serpent, rfc2268 (rc2), SEED,
- Poly1305, Camellia, ChaCha20, IDEA, Salsa, SM4, Blake-2, CRC, MD2, MD4, MD5,
- RIPE-MD160, SM3, SHA-1, SHA-256, SHA-512, SHA3-224, SHA3-256, SHA3-384,
- SHA3-512, SHAKE128, SHAKE256, Tiger, Whirlpool, DSA, DSA2, ElGamal, RSA, ECC
- (Curve25519, sec256k1, GOST R 34.10-2001 and GOST R 34.10-2012, etc.)
+ AES, Arcfour, Blowfish, Camellia, CAST5, ChaCha20 DES, GOST28147,
+ Salsa20, SEED, Serpent, Twofish, ECB, CFB, CBC, OFB, CTR, CCM, GCM, OCB,
+ POLY1305, AESWRAP, MD2, MD4, MD5, GOST R 34.11, RIPE-MD160, SHA-1,
+ SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA3-224, SHA3-256, SHA3-384,
+ SHA3-512, SHAKE-128, SHAKE-256, TIGER-192, Whirlpool, HMAC, CMAC,
+ GMAC-AES, GMAC-CAMELLIA, GMAC-TWOFISH, GMAC-SERPENT, GMAC-SEED,
+ Poly1305, Poly1305-AES, Poly1305-CAMELLIA, Poly1305-TWOFISH,
+ Poly1305-SERPENT, Poly1305-SEED, RSA, Elgamal, DSA, ECDSA, EdDSA, ECDH,
+ ML-DSA, ML-KEM, SNTRUP761, Classic McEliece
 
 Package: libgcrypt-mingw-w64-dev
 Section: libdevel
@@ -135,11 +149,15 @@ Description: LGPL Crypto library - Windows development
  ciphers, hash algorithms and public key signing algorithms have been
  implemented:
  .
- Arcfour, Blowfish, CAST5, DES, AES, Twofish, Serpent, rfc2268 (rc2), SEED,
- Poly1305, Camellia, ChaCha20, IDEA, Salsa, SM4, Blake-2, CRC, MD2, MD4, MD5,
- RIPE-MD160, SM3, SHA-1, SHA-256, SHA-512, SHA3-224, SHA3-256, SHA3-384,
- SHA3-512, SHAKE128, SHAKE256, Tiger, Whirlpool, DSA, DSA2, ElGamal, RSA, ECC
- (Curve25519, sec256k1, GOST R 34.10-2001 and GOST R 34.10-2012, etc.)
+ AES, Arcfour, Blowfish, Camellia, CAST5, ChaCha20 DES, GOST28147,
+ Salsa20, SEED, Serpent, Twofish, ECB, CFB, CBC, OFB, CTR, CCM, GCM, OCB,
+ POLY1305, AESWRAP, MD2, MD4, MD5, GOST R 34.11, RIPE-MD160, SHA-1,
+ SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA3-224, SHA3-256, SHA3-384,
+ SHA3-512, SHAKE-128, SHAKE-256, TIGER-192, Whirlpool, HMAC, CMAC,
+ GMAC-AES, GMAC-CAMELLIA, GMAC-TWOFISH, GMAC-SERPENT, GMAC-SEED,
+ Poly1305, Poly1305-AES, Poly1305-CAMELLIA, Poly1305-TWOFISH,
+ Poly1305-SERPENT, Poly1305-SEED, RSA, Elgamal, DSA, ECDSA, EdDSA, ECDH,
+ ML-DSA, ML-KEM, SNTRUP761, Classic McEliece
  .
  This is a Windows version of libgcrypt.  It's meant to be used when
  cross-building software that targets the Windows platform, e.g. the
@@ -160,11 +178,15 @@ Description: LGPL Crypto library - utility binaries
  ciphers, hash algorithms and public key signing algorithms have been
  implemented:
  .
- Arcfour, Blowfish, CAST5, DES, AES, Twofish, Serpent, rfc2268 (rc2), SEED,
- Poly1305, Camellia, ChaCha20, IDEA, Salsa, SM4, Blake-2, CRC, MD2, MD4, MD5,
- RIPE-MD160, SM3, SHA-1, SHA-256, SHA-512, SHA3-224, SHA3-256, SHA3-384,
- SHA3-512, SHAKE128, SHAKE256, Tiger, Whirlpool, DSA, DSA2, ElGamal, RSA, ECC
- (Curve25519, sec256k1, GOST R 34.10-2001 and GOST R 34.10-2012, etc.)
+ AES, Arcfour, Blowfish, Camellia, CAST5, ChaCha20 DES, GOST28147,
+ Salsa20, SEED, Serpent, Twofish, ECB, CFB, CBC, OFB, CTR, CCM, GCM, OCB,
+ POLY1305, AESWRAP, MD2, MD4, MD5, GOST R 34.11, RIPE-MD160, SHA-1,
+ SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA3-224, SHA3-256, SHA3-384,
+ SHA3-512, SHAKE-128, SHAKE-256, TIGER-192, Whirlpool, HMAC, CMAC,
+ GMAC-AES, GMAC-CAMELLIA, GMAC-TWOFISH, GMAC-SERPENT, GMAC-SEED,
+ Poly1305, Poly1305-AES, Poly1305-CAMELLIA, Poly1305-TWOFISH,
+ Poly1305-SERPENT, Poly1305-SEED, RSA, Elgamal, DSA, ECDSA, EdDSA, ECDH,
+ ML-DSA, ML-KEM, SNTRUP761, Classic McEliece
  .
  This package contains some utilities which are mainly useful when
  developing programs using libgcrypt.

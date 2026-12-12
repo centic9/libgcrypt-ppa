@@ -54,7 +54,8 @@ openpgp_s2k (const void *passphrase, size_t passphraselen,
 
   secmode = _gcry_is_secure (passphrase) || _gcry_is_secure (keybuffer);
 
-  ec = _gcry_md_open (&md, hashalgo, secmode? GCRY_MD_FLAG_SECURE : 0);
+  ec = _gcry_md_open_internal (&md, hashalgo,
+                              secmode? GCRY_MD_FLAG_SECURE : 0, 1);
   if (ec)
     return ec;
 
@@ -173,8 +174,9 @@ _gcry_kdf_pkdf2 (const void *passphrase, size_t passphraselen,
   tbuf = sbuf + saltlen + 4;
   ubuf = tbuf + hlen;
 
-  ec = _gcry_md_open (&md, hashalgo, (GCRY_MD_FLAG_HMAC
-                                      | (secmode?GCRY_MD_FLAG_SECURE:0)));
+  ec = _gcry_md_open_internal (&md, hashalgo,
+                               (GCRY_MD_FLAG_HMAC
+                                | (secmode?GCRY_MD_FLAG_SECURE:0)), 1);
   if (ec)
     {
       xfree (sbuf);
@@ -248,6 +250,7 @@ _gcry_kdf_derive (const void *passphrase, size_t passphraselen,
                   size_t keysize, void *keybuffer)
 {
   gpg_err_code_t ec;
+  int is_compliant_algo = 0;
 
   if (!passphrase)
     {
@@ -279,25 +282,29 @@ _gcry_kdf_derive (const void *passphrase, size_t passphraselen,
       break;
 
     case GCRY_KDF_PBKDF2:
-      if (!saltlen)
+      is_compliant_algo = 1;
+      if (!saltlen || !iterations)
         ec = GPG_ERR_INV_VALUE;
       else
         {
-          /* FIPS requires minimum passphrase length, see FIPS 140-3 IG D.N */
-          if (fips_mode () && passphraselen < 8)
-            return GPG_ERR_INV_VALUE;
+          if (fips_mode ())
+            {
+              /* FIPS requires minimum passphrase length, see FIPS 140-3 IG D.N */
+              if (passphraselen < 8)
+                fips_service_indicator_mark_non_compliant ();
 
-          /* FIPS requires minimum salt length of 128 b (SP 800-132 sec. 5.1, p.6) */
-          if (fips_mode () && saltlen < 16)
-            return GPG_ERR_INV_VALUE;
+              /* FIPS requires minimum salt length of 128 b (SP 800-132 sec. 5.1, p.6) */
+              if (saltlen < 16)
+                fips_service_indicator_mark_non_compliant ();
 
-          /* FIPS requires minimum iterations bound (SP 800-132 sec 5.2, p.6) */
-          if (fips_mode () && iterations < 1000)
-            return GPG_ERR_INV_VALUE;
+              /* FIPS requires minimum iterations bound (SP 800-132 sec 5.2, p.6) */
+              if (iterations < 1000)
+                fips_service_indicator_mark_non_compliant ();
 
-          /* Check minimum key size */
-          if (fips_mode () && keysize < 14)
-            return GPG_ERR_INV_VALUE;
+              /* Check minimum key size */
+              if (keysize < 14)
+                fips_service_indicator_mark_non_compliant ();
+            }
 
           ec = _gcry_kdf_pkdf2 (passphrase, passphraselen, subalgo,
                                 salt, saltlen, iterations, keysize, keybuffer);
@@ -318,6 +325,9 @@ _gcry_kdf_derive (const void *passphrase, size_t passphraselen,
       ec = GPG_ERR_UNKNOWN_ALGORITHM;
       break;
     }
+
+  if (!ec && !is_compliant_algo && fips_mode ())
+    fips_service_indicator_mark_non_compliant ();
 
  leave:
   return ec;
@@ -481,15 +491,22 @@ argon2_fill_first_blocks (argon2_ctx_t a)
   return 0;
 }
 
+
+#define ARGON2_PARALLELISM_MAX (16777216-1) /* Section 3.1 of RFC9106 */
+
 static gpg_err_code_t
 argon2_init (argon2_ctx_t a, unsigned int parallelism,
              unsigned int m_cost, unsigned int t_cost)
 {
   gpg_err_code_t ec = 0;
   unsigned int memory_blocks;
+  size_t memory_bytes;
   unsigned int segment_length;
   void *block;
   struct argon2_thread_data *thread_data;
+
+  if (parallelism > ARGON2_PARALLELISM_MAX)
+    return GPG_ERR_INV_VALUE;
 
   memory_blocks = m_cost;
   if (memory_blocks < 8 * parallelism)
@@ -507,13 +524,17 @@ argon2_init (argon2_ctx_t a, unsigned int parallelism,
   a->block = NULL;
   a->thread_data = NULL;
 
-  block = xtrymalloc (1024 * memory_blocks);
+  if (U64_C(1024) * memory_blocks > SIZE_MAX)
+    return GPG_ERR_INV_VALUE;
+
+  memory_bytes = 1024 * (size_t)memory_blocks;
+  block = xtrymalloc (memory_bytes);
   if (!block)
     {
       ec = gpg_err_code_from_errno (errno);
       return ec;
     }
-  memset (block, 0, 1024 * memory_blocks);
+  memset (block, 0, memory_bytes);
 
   thread_data = xtrymalloc (a->lanes * sizeof (struct argon2_thread_data));
   if (!thread_data)
@@ -575,9 +596,14 @@ fill_block (const u64 *prev_block, const u64 *ref_block, u64 *curr_block,
   u64 block_tmp[ARGON2_WORDS_IN_BLOCK];
   int i;
 
-  memcpy (block_r, ref_block, 1024);
   if (prev_block)
-    xor_block (block_r, prev_block);
+    {
+      for (i = 0; i < ARGON2_WORDS_IN_BLOCK; i++)
+        block_r[i] = ref_block[i] ^ prev_block[i];
+    }
+  else
+    memcpy (block_r, ref_block, 1024);
+
   memcpy (block_tmp, block_r, 1024);
 
   if (with_xor)
@@ -866,6 +892,9 @@ argon2_open (gcry_kdf_hd_t *hd, int subalgo,
   if (parallelism == 0)
     return GPG_ERR_INV_VALUE;
 
+  if (U64_C(1024) * m_cost > SIZE_MAX)
+    return GPG_ERR_INV_VALUE;
+
   n = offsetof (struct argon2_context, out) + taglen;
   a = xtrymalloc (n);
   if (!a)
@@ -970,7 +999,8 @@ prng_aes_ctr_init (gcry_cipher_hd_t *hd_p, balloon_ctx_t b,
   blklen = _gcry_cipher_get_algo_blklen (cipher_algo);
 
   b->md_spec->hash_buffers (key, b->blklen, iov, iov_count);
-  ec = _gcry_cipher_open (&hd, cipher_algo, GCRY_CIPHER_MODE_CTR, 0);
+  ec = _gcry_cipher_open_internal (&hd, cipher_algo, GCRY_CIPHER_MODE_CTR,
+                                   0, 1);
   if (ec)
     return ec;
 
@@ -1025,6 +1055,9 @@ ballon_context_size (unsigned int parallelism)
     + parallelism * sizeof (struct balloon_thread_data);
   return n;
 }
+
+#define BALLOON_TIMECOST_MAX (16777216-1)
+#define BALLOON_PARALLELISM_MAX (16777216-1)
 
 static gpg_err_code_t
 balloon_open (gcry_kdf_hd_t *hd, int subalgo,
@@ -1100,6 +1133,12 @@ balloon_open (gcry_kdf_hd_t *hd, int subalgo,
   if (s_cost < 1)
     return GPG_ERR_INV_VALUE;
 
+  if (t_cost < 1 || t_cost > BALLOON_TIMECOST_MAX)
+    return GPG_ERR_INV_VALUE;
+
+  if (parallelism < 1  || parallelism > BALLOON_PARALLELISM_MAX)
+    return GPG_ERR_INV_VALUE;
+
   n = ballon_context_size (parallelism);
   b = xtrymalloc (n);
   if (!b)
@@ -1117,7 +1156,7 @@ balloon_open (gcry_kdf_hd_t *hd, int subalgo,
   b->t_cost = t_cost;
   b->parallelism = parallelism;
 
-  b->n_blocks = (s_cost * 1024) / b->blklen;
+  b->n_blocks = (s_cost * U64_C(1024)) / b->blklen;
 
   block = xtrycalloc (parallelism * b->n_blocks, b->blklen);
   if (!block)
@@ -1395,7 +1434,7 @@ balloon_close (balloon_ctx_t b)
 
   if (b->block)
     {
-      wipememory (b->block, parallelism * b->n_blocks);
+      wipememory (b->block, parallelism * b->n_blocks * b->blklen);
       xfree (b->block);
     }
 
@@ -1444,7 +1483,7 @@ onestep_kdf_open (gcry_kdf_hd_t *hd, int hashalgo,
       xfree (o);
       return GPG_ERR_DIGEST_ALGO;
     }
-  ec = _gcry_md_open (&o->md, hashalgo, 0);
+  ec = _gcry_md_open_internal (&o->md, hashalgo, 0, 1);
   if (ec)
     {
       xfree (o);
@@ -1904,7 +1943,7 @@ x963_kdf_open (gcry_kdf_hd_t *hd, int hashalgo,
       xfree (o);
       return GPG_ERR_DIGEST_ALGO;
     }
-  ec = _gcry_md_open (&o->md, hashalgo, 0);
+  ec = _gcry_md_open_internal (&o->md, hashalgo, 0, 1);
   if (ec)
     {
       xfree (o);

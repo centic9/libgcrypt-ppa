@@ -581,12 +581,14 @@ are
 @item intel-rdrand
 @item intel-avx
 @item intel-avx2
-@item intel-fast-vpgather
 @item intel-rdtsc
 @item intel-shaext
 @item intel-vaes-vpclmul
 @item intel-avx512
 @item intel-gfni
+@item intel-sha512
+@item intel-sm3
+@item intel-sm4
 @item arm-neon
 @item arm-aes
 @item arm-sha1
@@ -611,6 +613,19 @@ are
 @item s390x-msa-8
 @item s390x-msa-9
 @item s390x-vx
+@item riscv-imafdc
+@item riscv-b
+@item riscv-v
+@item riscv-zbb
+@item riscv-zbc
+@item riscv-zvbc
+@item riscv-zvkb
+@item riscv-zvkg
+@item riscv-zvkned
+@item riscv-zvknha
+@item riscv-zvknhb
+@item riscv-zvksed
+@item riscv-zvksh
 @end table
 
 To disable a feature for all processes using Libgcrypt 1.6 or newer,
@@ -1052,6 +1067,38 @@ is responsible to check also the internal members.  For example:
   /* ok */
 @end example
 
+@item GCRYCTL_FIPS_SERVICE_INDICATOR; Arguments: none
+This commands provides ``dynamic'' service indicator.
+
+After a function call (of the use of security services), this command
+can be used to check if the call is valid or not.  If the computation
+is done in an approved way, it returns @code{GPG_ERR_NO_ERROR}.
+Otherwise @code{GPG_ERR_NOT_SUPPORTED} is returned.
+
+An application may use this command directly or use the convenience
+macro below.
+
+@deftypefun gcry_error_t gcry_get_fips_service_indicator (void)
+
+Returns @code{GPG_ERR_NO_ERROR} if a preceeding function call is
+valid.  Otherwise @code{GPG_ERR_NOT_SUPPORTED} is returned.
+@end deftypefun
+
+@item GCRYCTL_FIPS_REJECT_NON_FIPS; Arguments: unsigned int flags
+In Libgcrypt 1.10, static implicit indicator is used; For an approved
+function (which can be checked by
+GCRYCTL_FIPS_SERVICE_INDICATOR_FUNCTION command) with an approved
+algo/operation (which can be checked GCRYCTL_FIPS_SERVICE_INDICATOR_*
+command), success of the function call means that it's valid and error
+return (rejection) means it's invalid.  This command controls thread
+specific behavior of the rejection.
+
+When using ``dynamic'' service indicator, this command with FLAGS=0
+disables all rejections.
+@example
+  gcry_control (GCRYCTL_FIPS_REJECT_NON_FIPS, 0);
+@end example
+
 @end table
 
 @end deftypefun
@@ -1077,7 +1124,7 @@ for many error codes what they mean usually.  Some error values have
 specific meanings if returned by a certain functions.  Such cases are
 described in the documentation of those functions.
 
-Libgcrypt uses the @code{libgpg-error} library.  This allows to share
+Libgcrypt uses the @code{libgpg-error} library.  This allows sharing
 the error codes with other components of the GnuPG system, and to pass
 error values transparently from the crypto engine, or some helper
 application of the crypto engine, to the user.  This way no
@@ -1369,8 +1416,8 @@ This value means a verification failed because the public key is not
 available.
 
 @item GPG_ERR_NOT_OPERATIONAL
-This value means that the library is not yet in state which allows to
-use this function.  This error code is in particular returned if
+This value means that the library is not yet in state which allows
+using this function.  This error code is in particular returned if
 Libgcrypt is operated in FIPS mode and the internal state of the
 library does not yet or not anymore allow the use of a service.
 
@@ -2395,7 +2442,7 @@ indicate parameters, whereas lowercase words are literals.
 
 Note that all MPI (multi-precision-integers) values are expected to be in
 @code{GCRYMPI_FMT_USG} format.  An easy way to create S-expressions is
-by using @code{gcry_sexp_build} which allows to pass a string with
+by using @code{gcry_sexp_build} which allows passing a string with
 printf-like escapes to insert MPI values.
 
 @menu
@@ -2738,7 +2785,7 @@ are known:
 If supported by the algorithm and curve, the @code{comp} flag requests
 that points are returned in compact (compressed) representation.  The
 @code{nocomp} flag requests that points are returned with full
-coordinates.  The default depends on the the algorithm and curve.  The
+coordinates.  The default depends on the algorithm and curve.  The
 compact representation requires a small overhead before a point can be
 used but halves the size of a public key to be conveyed.  If
 @code{comp} is used with the ``EdDSA'' algorithm, the key generation
@@ -2781,11 +2828,11 @@ domain parameters of the public or private key.
 
 @item transient-key
 @cindex transient-key
-This flag is only meaningful for RSA, DSA, and ECC key generation.  If
-given, the key is created using a faster and a somewhat less secure
-random number generator.  This flag may be used for keys which are
-only used for a short time or per-message and do not require full
-cryptographic strength.
+This flag is only meaningful for RSA, DSA, ECC, and Kyber key
+generation.  If given, the key is created using a faster and a
+somewhat less secure random number generator.  This flag may be used
+for keys which are only used for a short time or per-message and do
+not require highest cryptographic strength.
 
 @item no-keytest
 @cindex no-keytest
@@ -2831,7 +2878,7 @@ Obviously a public key must be provided for encryption.  It is
 expected as an appropriate S-expression (see above) in @var{pkey}.
 The data to be encrypted can either be in the simple old format, which
 is a very simple S-expression consisting only of one MPI, or it may be
-a more complex S-expression which also allows to specify flags for
+a more complex S-expression which also allows specifying flags for
 operation, like e.g., padding rules.
 
 @noindent
@@ -2952,7 +2999,7 @@ This function creates a digital signature for @var{data} using the
 private key @var{skey} and place it into the variable at the address of
 @var{r_sig}.  @var{data} may either be the simple old style S-expression
 with just one MPI or a modern and more versatile S-expression which
-allows to let Libgcrypt handle padding:
+allows letting Libgcrypt handle padding:
 
 @example
  (data
@@ -3338,7 +3385,7 @@ above example.
 
 @item curve @var{name}
 For ECC a named curve may be used instead of giving the number of
-requested bits.  This allows to request a specific curve to override a
+requested bits.  This allows requesting a specific curve to override a
 default selection Libgcrypt would have taken if @code{nbits} has been
 given.  The available names are listed with the description of the ECC
 public key parameters.
@@ -4021,7 +4068,7 @@ message digest from several buffers.  This function does not require a
 context and immediately returns the message digest of the data
 described by @var{iov} and @var{iovcnt}.  @var{digest} must be
 allocated by the caller, large enough to hold the message digest
-yielded by the the specified algorithm @var{algo}.  This required size
+yielded by the specified algorithm @var{algo}.  This required size
 may be obtained by using the function @code{gcry_md_get_algo_dlen}.
 
 @var{iov} is an array of buffer descriptions with @var{iovcnt} items.
@@ -5519,7 +5566,7 @@ result in @var{x}.
 
 @noindent
 Libgcrypt provides an API to access low level functions used by its
-elliptic curve implementation.  These functions allow to implement
+elliptic curve implementation.  These functions allow implementing
 elliptic curve methods for which no explicit support is available.
 
 @deftypefun gcry_mpi_point_t gcry_mpi_point_new (@w{unsigned int @var{nbits}})

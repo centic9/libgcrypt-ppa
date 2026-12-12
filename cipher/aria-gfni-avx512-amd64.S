@@ -1,7 +1,7 @@
 /* aria-gfni-avx512-amd64.S  -  GFNI/AVX512 implementation of ARIA cipher
  *
  * Copyright (C) 2022-2023 Taehee Yoo <ap420073@gmail.com>
- * Copyright (C) 2023 Jussi Kivilinna <jussi.kivilinna@iki.fi>
+ * Copyright (C) 2023,2026 Jussi Kivilinna <jussi.kivilinna@iki.fi>
  *
  * This file is part of Libgcrypt.
  *
@@ -75,15 +75,8 @@
 	clear_vec4(%ymm19, %ymm23, %ymm27, %ymm31)
 
 #define clear_regs() \
-	kxorq %k1, %k1, %k1; \
 	vzeroall; \
 	clear_zmm16_zmm31()
-
-#define add_le128(out, in, lo_counter, hi_counter1)	\
-	vpaddq lo_counter, in, out;			\
-	vpcmpuq $1, lo_counter, out, %k1;		\
-	kaddb %k1, %k1, %k1;				\
-	vpaddq hi_counter1, out, out{%k1};
 
 #define filter_8bit(x, lo_t, hi_t, mask4bit, tmp0)	\
 	vpandq x, mask4bit, tmp0;			\
@@ -315,37 +308,37 @@
 		       y4, y5, y6, y7,			\
 		       t0, rk, round)			\
 	/* AddRoundKey */                               \
-	vpbroadcastb ((round * 16) + 3)(rk), t0;	\
-	vpxorq t0, x0, x0;				\
-	vpbroadcastb ((round * 16) + 2)(rk), t0;	\
-	vpxorq t0, x1, x1;				\
-	vpbroadcastb ((round * 16) + 1)(rk), t0;	\
-	vpxorq t0, x2, x2;				\
 	vpbroadcastb ((round * 16) + 0)(rk), t0;	\
+	vpxorq t0, x0, x0;				\
+	vpbroadcastb ((round * 16) + 1)(rk), t0;	\
+	vpxorq t0, x1, x1;				\
+	vpbroadcastb ((round * 16) + 2)(rk), t0;	\
+	vpxorq t0, x2, x2;				\
+	vpbroadcastb ((round * 16) + 3)(rk), t0;	\
 	vpxorq t0, x3, x3;				\
-	vpbroadcastb ((round * 16) + 7)(rk), t0;	\
-	vpxorq t0, x4, x4;				\
-	vpbroadcastb ((round * 16) + 6)(rk), t0;	\
-	vpxorq t0, x5, x5;				\
-	vpbroadcastb ((round * 16) + 5)(rk), t0;	\
-	vpxorq t0, x6, x6;				\
 	vpbroadcastb ((round * 16) + 4)(rk), t0;	\
+	vpxorq t0, x4, x4;				\
+	vpbroadcastb ((round * 16) + 5)(rk), t0;	\
+	vpxorq t0, x5, x5;				\
+	vpbroadcastb ((round * 16) + 6)(rk), t0;	\
+	vpxorq t0, x6, x6;				\
+	vpbroadcastb ((round * 16) + 7)(rk), t0;	\
 	vpxorq t0, x7, x7;				\
-	vpbroadcastb ((round * 16) + 11)(rk), t0;	\
-	vpxorq t0, y0, y0;				\
-	vpbroadcastb ((round * 16) + 10)(rk), t0;	\
-	vpxorq t0, y1, y1;				\
-	vpbroadcastb ((round * 16) + 9)(rk), t0;	\
-	vpxorq t0, y2, y2;				\
 	vpbroadcastb ((round * 16) + 8)(rk), t0;	\
+	vpxorq t0, y0, y0;				\
+	vpbroadcastb ((round * 16) + 9)(rk), t0;	\
+	vpxorq t0, y1, y1;				\
+	vpbroadcastb ((round * 16) + 10)(rk), t0;	\
+	vpxorq t0, y2, y2;				\
+	vpbroadcastb ((round * 16) + 11)(rk), t0;	\
 	vpxorq t0, y3, y3;				\
-	vpbroadcastb ((round * 16) + 15)(rk), t0;	\
-	vpxorq t0, y4, y4;				\
-	vpbroadcastb ((round * 16) + 14)(rk), t0;	\
-	vpxorq t0, y5, y5;				\
-	vpbroadcastb ((round * 16) + 13)(rk), t0;	\
-	vpxorq t0, y6, y6;				\
 	vpbroadcastb ((round * 16) + 12)(rk), t0;	\
+	vpxorq t0, y4, y4;				\
+	vpbroadcastb ((round * 16) + 13)(rk), t0;	\
+	vpxorq t0, y5, y5;				\
+	vpbroadcastb ((round * 16) + 14)(rk), t0;	\
+	vpxorq t0, y6, y6;				\
+	vpbroadcastb ((round * 16) + 15)(rk), t0;	\
 	vpxorq t0, y7, y7;
 
 #define aria_sbox_8way_gfni(x0, x1, x2, x3,		\
@@ -583,13 +576,43 @@ SECTION_RODATA
 	.quad 8, 0
 .Lcounter16161616_lo:
 	.quad 16, 0
-.Lcounter1111_hi:
-	.quad 0, 1
 
 /* For CTR-mode IV byteswap */
 .Lbswap128_mask:
 	.byte 0x0f, 0x0e, 0x0d, 0x0c, 0x0b, 0x0a, 0x09, 0x08
 	.byte 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00
+
+.align 16
+/* 1-block diffusion layer: first input byte from S1, S2, X1, X2 outputs,
+ * then second input byte from S1, S2, X1, X2 outputs.  Odd rounds use
+ * same tables with S and X outputs swapped. */
+Lshuf_even_odd_blk1:
+	.byte 0x06, 0x02, 0x06, 0x0a, 0x02, 0x0a, 0x02, 0x06
+	.byte 0x0a, 0x06, 0x02, 0x02, 0x02, 0x06, 0x0e, 0x02
+	.byte 0x03, 0x07, 0x0b, 0x07, 0x0b, 0x03, 0x07, 0x03
+	.byte 0x07, 0x0b, 0x03, 0x03, 0x07, 0x03, 0x03, 0x0f
+	.byte 0x04, 0x08, 0x04, 0x00, 0x00, 0x04, 0x00, 0x08
+	.byte 0x00, 0x00, 0x08, 0x04, 0x0c, 0x00, 0x00, 0x04
+	.byte 0x09, 0x05, 0x01, 0x05, 0x05, 0x01, 0x09, 0x01
+	.byte 0x01, 0x01, 0x05, 0x09, 0x01, 0x0d, 0x05, 0x01
+	.byte 0x0e, 0x80, 0x0a, 0x0e, 0x0e, 0x0e, 0x0a, 0x80
+	.byte 0x80, 0x0e, 0x06, 0x0e, 0x06, 0x0a, 0x80, 0x0a
+	.byte 0x80, 0x0f, 0x0f, 0x0b, 0x0f, 0x0f, 0x80, 0x0b
+	.byte 0x0f, 0x80, 0x0f, 0x07, 0x0b, 0x07, 0x0b, 0x80
+	.byte 0x08, 0x0c, 0x0c, 0x80, 0x08, 0x80, 0x0c, 0x0c
+	.byte 0x04, 0x0c, 0x80, 0x0c, 0x80, 0x08, 0x04, 0x08
+	.byte 0x0d, 0x09, 0x80, 0x0d, 0x80, 0x09, 0x0d, 0x0d
+	.byte 0x0d, 0x05, 0x0d, 0x80, 0x09, 0x80, 0x09, 0x05
+/* 1-block last round: bytes from S1, S2, X1, X2 outputs. */
+.Lshuf_final_blk1:
+	.byte 0x80, 0x80, 0x02, 0x80, 0x80, 0x80, 0x06, 0x80
+	.byte 0x80, 0x80, 0x0a, 0x80, 0x80, 0x80, 0x0e, 0x80
+	.byte 0x80, 0x80, 0x80, 0x03, 0x80, 0x80, 0x80, 0x07
+	.byte 0x80, 0x80, 0x80, 0x0b, 0x80, 0x80, 0x80, 0x0f
+	.byte 0x00, 0x80, 0x80, 0x80, 0x04, 0x80, 0x80, 0x80
+	.byte 0x08, 0x80, 0x80, 0x80, 0x0c, 0x80, 0x80, 0x80
+	.byte 0x80, 0x01, 0x80, 0x80, 0x80, 0x05, 0x80, 0x80
+	.byte 0x80, 0x09, 0x80, 0x80, 0x80, 0x0d, 0x80, 0x80
 
 .align 8
 /* AES affine: */
@@ -681,6 +704,10 @@ SECTION_RODATA
 	.byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16
 
 .text
+
+/**********************************************************************
+  64-block parallel ARIA (GFNI/AVX512)
+ **********************************************************************/
 
 .align 16
 ELF(.type __aria_gfni_avx512_crypt_64way,@function;)
@@ -815,62 +842,30 @@ __aria_gfni_avx512_ctr_gen_keystream_64way:
 	vbroadcasti64x2 .Lcounter4444_lo rRIP, %zmm22;
 	vbroadcasti64x2 .Lcounter8888_lo rRIP, %zmm23;
 	vbroadcasti64x2 .Lcounter16161616_lo rRIP, %zmm24;
-	vbroadcasti64x2 .Lcounter1111_hi rRIP, %zmm25;
 
-	/* load IV and byteswap */
-	movq 8(%r8), %r11;
-	movq (%r8), %r10;
-	bswapq %r11;
-	bswapq %r10;
+	/* load IV and byteswap. */
 	vbroadcasti64x2 (%r8), %zmm20;
 	vpshufb %zmm19, %zmm20, %zmm20;
 
-	/* check need for handling 64-bit overflow and carry */
-	cmpq $(0xffffffffffffffff - 64), %r11;
-	ja .Lload_ctr_carry;
-
 	/* construct IVs */
-	vpaddq %zmm21, %zmm20, %zmm0; /* +0:+1:+2:+3 */
-	vpaddq %zmm22, %zmm0, %zmm1; /* +4:+5:+6:+7 */
-	vpaddq %zmm23, %zmm0, %zmm2; /* +8:+9:+10:+11 */
-	vpaddq %zmm23, %zmm1, %zmm3; /* +12:+13:+14:+15 */
-	vpaddq %zmm24, %zmm0, %zmm4; /* +16... */
-	vpaddq %zmm24, %zmm1, %zmm5; /* +20... */
-	vpaddq %zmm24, %zmm2, %zmm6; /* +24... */
-	vpaddq %zmm24, %zmm3, %zmm7; /* +28... */
-	vpaddq %zmm24, %zmm4, %zmm8; /* +32... */
-	vpaddq %zmm24, %zmm5, %zmm9; /* +36... */
-	vpaddq %zmm24, %zmm6, %zmm10; /* +40... */
-	vpaddq %zmm24, %zmm7, %zmm11; /* +44... */
-	vpaddq %zmm24, %zmm8, %zmm12; /* +48... */
-	vpaddq %zmm24, %zmm9, %zmm13; /* +52... */
-	vpaddq %zmm24, %zmm10, %zmm14; /* +56... */
-	vpaddq %zmm24, %zmm11, %zmm15; /* +60... */
-	jmp .Lload_ctr_done;
+	vpaddw %zmm21, %zmm20, %zmm0; /* +0:+1:+2:+3 */
+	vpaddw %zmm22, %zmm0, %zmm1; /* +4:+5:+6:+7 */
+	vpaddw %zmm23, %zmm0, %zmm2; /* +8:+9:+10:+11 */
+	vpaddw %zmm23, %zmm1, %zmm3; /* +12:+13:+14:+15 */
+	vpaddw %zmm24, %zmm0, %zmm4; /* +16... */
+	vpaddw %zmm24, %zmm1, %zmm5; /* +20... */
+	vpaddw %zmm24, %zmm2, %zmm6; /* +24... */
+	vpaddw %zmm24, %zmm3, %zmm7; /* +28... */
+	vpaddw %zmm24, %zmm4, %zmm8; /* +32... */
+	vpaddw %zmm24, %zmm5, %zmm9; /* +36... */
+	vpaddw %zmm24, %zmm6, %zmm10; /* +40... */
+	vpaddw %zmm24, %zmm7, %zmm11; /* +44... */
+	vpaddw %zmm24, %zmm8, %zmm12; /* +48... */
+	vpaddw %zmm24, %zmm9, %zmm13; /* +52... */
+	vpaddw %zmm24, %zmm10, %zmm14; /* +56... */
+	vpaddw %zmm24, %zmm11, %zmm15; /* +60... */
 
-.Lload_ctr_carry:
-	/* construct IVs */
-	add_le128(%zmm0, %zmm20, %zmm21, %zmm25); /* +0:+1:+2:+3 */
-	add_le128(%zmm1, %zmm0, %zmm22, %zmm25); /* +4:+5:+6:+7 */
-	add_le128(%zmm2, %zmm0, %zmm23, %zmm25); /* +8:+9:+10:+11 */
-	add_le128(%zmm3, %zmm1, %zmm23, %zmm25); /* +12:+13:+14:+15 */
-	add_le128(%zmm4, %zmm0, %zmm24, %zmm25); /* +16... */
-	add_le128(%zmm5, %zmm1, %zmm24, %zmm25); /* +20... */
-	add_le128(%zmm6, %zmm2, %zmm24, %zmm25); /* +24... */
-	add_le128(%zmm7, %zmm3, %zmm24, %zmm25); /* +28... */
-	add_le128(%zmm8, %zmm4, %zmm24, %zmm25); /* +32... */
-	add_le128(%zmm9, %zmm5, %zmm24, %zmm25); /* +36... */
-	add_le128(%zmm10, %zmm6, %zmm24, %zmm25); /* +40... */
-	add_le128(%zmm11, %zmm7, %zmm24, %zmm25); /* +44... */
-	add_le128(%zmm12, %zmm8, %zmm24, %zmm25); /* +48... */
-	add_le128(%zmm13, %zmm9, %zmm24, %zmm25); /* +52... */
-	add_le128(%zmm14, %zmm10, %zmm24, %zmm25); /* +56... */
-	add_le128(%zmm15, %zmm11, %zmm24, %zmm25); /* +60... */
-
-.Lload_ctr_done:
-	/* Byte-swap IVs and update counter. */
-	addq $64, %r11;
-	adcq $0, %r10;
+	/* Byte-swap IVs. */
 	vpshufb %zmm19, %zmm15, %zmm15;
 	vpshufb %zmm19, %zmm14, %zmm14;
 	vpshufb %zmm19, %zmm13, %zmm13;
@@ -879,8 +874,6 @@ __aria_gfni_avx512_ctr_gen_keystream_64way:
 	vpshufb %zmm19, %zmm10, %zmm10;
 	vpshufb %zmm19, %zmm9, %zmm9;
 	vpshufb %zmm19, %zmm8, %zmm8;
-	bswapq %r11;
-	bswapq %r10;
 	vpshufb %zmm19, %zmm7, %zmm7;
 	vpshufb %zmm19, %zmm6, %zmm6;
 	vpshufb %zmm19, %zmm5, %zmm5;
@@ -889,30 +882,12 @@ __aria_gfni_avx512_ctr_gen_keystream_64way:
 	vpshufb %zmm19, %zmm2, %zmm2;
 	vpshufb %zmm19, %zmm1, %zmm1;
 	vpshufb %zmm19, %zmm0, %zmm0;
-	movq %r11, 8(%r8);
-	movq %r10, (%r8);
 
-	ret_spec_stop;
+	jmp .Lctr_gen_keystream_done;
 
-.align 16
-.Lctr_byteadd_full_ctr_carry:
-	movq 8(%r8), %r11;
-	movq (%r8), %r10;
-	bswapq %r11;
-	bswapq %r10;
-	addq $64, %r11;
-	adcq $0, %r10;
-	bswapq %r11;
-	bswapq %r10;
-	movq %r11, 8(%r8);
-	movq %r10, (%r8);
-	jmp .Lctr_byteadd_zmm;
 .align 16
 .Lctr_byteadd:
 	vbroadcasti64x2 (%r8), %zmm3;
-	je .Lctr_byteadd_full_ctr_carry;
-	addb $64, 15(%r8);
-.Lctr_byteadd_zmm:
 	vbroadcasti64x2 .Lbige_addb_16 rRIP, %zmm16;
 	vmovdqa64 .Lbige_addb_0_1 rRIP, %zmm17;
 	vmovdqa64 .Lbige_addb_4_5 rRIP, %zmm18;
@@ -937,6 +912,12 @@ __aria_gfni_avx512_ctr_gen_keystream_64way:
 	vpaddb %zmm18, %zmm15, %zmm13;
 	vpaddb %zmm19, %zmm15, %zmm14;
 	vpaddb %zmm20, %zmm15, %zmm15;
+
+.align 16
+.Lctr_gen_keystream_done:
+	/* Update IV */
+	addb $64, 15(%r8);
+	adcb $0, 14(%r8);
 
 	ret_spec_stop;
 	CFI_ENDPROC();
@@ -969,6 +950,7 @@ _gcry_aria_gfni_avx512_ctr_crypt_blk64:
 	call __aria_gfni_avx512_ctr_gen_keystream_64way
 
 	pushq %rsi;
+	CFI_ADJUST_CFA_OFFSET(8);
 	movq %rdx, %r11;
 	movq %rcx, %rsi;
 	movq %rcx, %rdx;
@@ -977,6 +959,7 @@ _gcry_aria_gfni_avx512_ctr_crypt_blk64:
 	call __aria_gfni_avx512_crypt_64way;
 
 	popq %rsi;
+	CFI_ADJUST_CFA_OFFSET(-8);
 	vpxorq (0 * 64)(%r11), %zmm3, %zmm3;
 	vpxorq (1 * 64)(%r11), %zmm2, %zmm2;
 	vpxorq (2 * 64)(%r11), %zmm1, %zmm1;
@@ -1005,6 +988,142 @@ _gcry_aria_gfni_avx512_ctr_crypt_blk64:
 	CFI_ENDPROC();
 ELF(.size _gcry_aria_gfni_avx512_ctr_crypt_blk64,
 	  .-_gcry_aria_gfni_avx512_ctr_crypt_blk64;)
+
+/**********************************************************************
+  1-block non-parallel ARIA (GFNI/AVX512)
+ **********************************************************************/
+
+#define RAFF %xmm8
+#define RS2 %xmm9
+#define RINV %xmm10
+#define RX2 %xmm11
+#define RID %xmm12
+
+#define SHUF_EVEN_0 %xmm13
+#define SHUF_EVEN_1 %xmm14
+#define SHUF_EVEN_2 %xmm15
+#define SHUF_EVEN_3 %xmm16
+#define SHUF_EVEN_4 %xmm17
+#define SHUF_EVEN_5 %xmm18
+#define SHUF_EVEN_6 %xmm19
+#define SHUF_EVEN_7 %xmm20
+#define SHUF_ODD_0 SHUF_EVEN_2
+#define SHUF_ODD_1 SHUF_EVEN_3
+#define SHUF_ODD_2 SHUF_EVEN_0
+#define SHUF_ODD_3 SHUF_EVEN_1
+#define SHUF_ODD_4 SHUF_EVEN_6
+#define SHUF_ODD_5 SHUF_EVEN_7
+#define SHUF_ODD_6 SHUF_EVEN_4
+#define SHUF_ODD_7 SHUF_EVEN_5
+
+#define preload_blk1_consts() \
+	vpbroadcastq .Ltf_aff_bitmatrix rRIP, RAFF;		\
+	vpbroadcastq .Ltf_s2_bitmatrix rRIP, RS2;		\
+	vpbroadcastq .Ltf_inv_bitmatrix rRIP, RINV;		\
+	vpbroadcastq .Ltf_x2_bitmatrix rRIP, RX2;		\
+	vpbroadcastq .Ltf_id_bitmatrix rRIP, RID;		\
+	vmovdqa64 Lshuf_even_odd_blk1 + 0 * 16 rRIP, SHUF_EVEN_0;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 1 * 16 rRIP, SHUF_EVEN_1;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 2 * 16 rRIP, SHUF_EVEN_2;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 3 * 16 rRIP, SHUF_EVEN_3;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 4 * 16 rRIP, SHUF_EVEN_4;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 5 * 16 rRIP, SHUF_EVEN_5;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 6 * 16 rRIP, SHUF_EVEN_6;	\
+	vmovdqa64 Lshuf_even_odd_blk1 + 7 * 16 rRIP, SHUF_EVEN_7;
+
+#define clear_blk1_consts() \
+	clear_vec4(%ymm16, %ymm17, %ymm18, %ymm19); \
+	vpxord %ymm20, %ymm20, %ymm20;
+
+#define aria_ark_blk1(x, rk, round) \
+	vpxor ((round) * 16)(rk), x, x;
+
+#define aria_sbox_blk1(x, s1, s2, x1, x2) \
+	vgf2p8affineqb $(tf_inv_const), RINV, x, x1;		\
+	vgf2p8affineqb $(tf_x2_const), RX2, x, x2;		\
+	vgf2p8affineinvqb $(tf_aff_const), RAFF, x, s1;		\
+	vgf2p8affineinvqb $(tf_s2_const), RS2, x, s2;		\
+	vgf2p8affineinvqb $0, RID, x1, x1;			\
+	vgf2p8affineinvqb $0, RID, x2, x2;
+
+#define aria_diff_blk1(x, s1, s2, x1, x2, t0, t1, t2, shuf, rk, next_round) \
+	vpshufb shuf ## _0, s1, x; \
+	vpshufb shuf ## _4, s1, s1; \
+	vpshufb shuf ## _1, s2, t0; \
+	vpshufb shuf ## _5, s2, s2; \
+	vpshufb shuf ## _2, x1, t1; \
+	vpshufb shuf ## _6, x1, x1; \
+	vpshufb shuf ## _3, x2, t2; \
+	vpshufb shuf ## _7, x2, x2; \
+	vpternlogq $0x96, t0, s1, x; \
+	vpternlogq $0x96, ((next_round) * 16)(rk), s2, x; \
+	vpternlogq $0x96, t2, x1, t1; \
+	vpternlogq $0x96, x2, t1, x;
+
+#define aria_diff_final_blk1(x, s1, s2, x1, x2, rk, last_round) \
+	vpshufb .Lshuf_final_blk1 + 0 * 16 rRIP, s1, x; \
+	vpshufb .Lshuf_final_blk1 + 1 * 16 rRIP, s2, s2; \
+	vpshufb .Lshuf_final_blk1 + 2 * 16 rRIP, x1, x1; \
+	vpshufb .Lshuf_final_blk1 + 3 * 16 rRIP, x2, x2; \
+	vpternlogq $0x96, ((last_round) * 16)(rk), s2, x; \
+	vpternlogq $0x96, x2, x1, x;
+
+#define aria_fe_blk1(x, rk, next_round) \
+	aria_sbox_blk1(x, %xmm1, %xmm2, %xmm3, %xmm4); \
+	aria_diff_blk1(x, %xmm1, %xmm2, %xmm3, %xmm4, %xmm5, %xmm6, %xmm7, \
+		       SHUF_EVEN, rk, next_round);
+
+#define aria_fo_blk1(x, rk, next_round) \
+	aria_sbox_blk1(x, %xmm1, %xmm2, %xmm3, %xmm4); \
+	aria_diff_blk1(x, %xmm1, %xmm2, %xmm3, %xmm4, %xmm5, %xmm6, %xmm7, \
+		       SHUF_ODD, rk, next_round);
+
+#define aria_ff_blk1(x, rk, last_round) \
+	aria_sbox_blk1(x, %xmm1, %xmm2, %xmm3, %xmm4); \
+	aria_diff_final_blk1(x, %xmm1, %xmm2, %xmm3, %xmm4, rk, last_round);
+
+.align 16
+.globl _gcry_aria_gfni_avx512_crypt_blk1
+ELF(.type _gcry_aria_gfni_avx512_crypt_blk1,@function;)
+_gcry_aria_gfni_avx512_crypt_blk1:
+	/* input:
+	 *	%rdi: ctx, CTX
+	 *	%rsi: dst
+	 *	%rdx: src
+	 *	%rcx: round keys
+	 */
+	CFI_STARTPROC();
+	spec_stop_avx512;
+
+	vmovdqu (%rdx), %xmm0;
+
+	preload_blk1_consts();
+
+	aria_ark_blk1(%xmm0, %rcx, 0);
+
+	movl ARIA_CTX_rounds(CTX), %r9d;
+	subl $2, %r9d;
+
+	aria_fo_blk1(%xmm0, %rcx, 1);
+	leaq 2*16(%rcx), %rcx;
+
+.align 16
+.Loop_blk1:
+	aria_fe_blk1(%xmm0, %rcx, 0);
+	aria_fo_blk1(%xmm0, %rcx, 1);
+	leaq 2*16(%rcx), %rcx;
+	subl $2, %r9d;
+	jnz .Loop_blk1;
+
+	aria_ff_blk1(%xmm0, %rcx, 0);
+
+	vmovdqu %xmm0, (%rsi);
+
+	clear_blk1_consts();
+	vzeroall;
+	ret_spec_stop;
+	CFI_ENDPROC();
+ELF(.size _gcry_aria_gfni_avx512_crypt_blk1,.-_gcry_aria_gfni_avx512_crypt_blk1;)
 
 #endif /* ENABLE_AVX512_SUPPORT && ENABLE_GFNI_SUPPORT */
 #endif /* __x86_64 */

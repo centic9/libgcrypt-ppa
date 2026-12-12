@@ -40,6 +40,8 @@ ENCRYPT_BLOCK_FUNC (const RIJNDAEL_context *ctx, unsigned char *out,
   AES_ENCRYPT (b, rounds);
   VEC_STORE_BE (out, 0, b, bige_const);
 
+  clear_vec_regs();
+
   return 0; /* does not use stack */
 }
 
@@ -60,6 +62,8 @@ DECRYPT_BLOCK_FUNC (const RIJNDAEL_context *ctx, unsigned char *out,
 
   AES_DECRYPT (b, rounds);
   VEC_STORE_BE (out, 0, b, bige_const);
+
+  clear_vec_regs();
 
   return 0; /* does not use stack */
 }
@@ -116,6 +120,8 @@ CFB_ENC_FUNC (void *context, unsigned char *iv_arg, void *outbuf_arg,
     }
 
   VEC_STORE_BE (iv_arg, 0, outiv, bige_const);
+
+  clear_vec_regs();
 }
 
 
@@ -373,6 +379,8 @@ ECB_CRYPT_FUNC (void *context, void *outbuf_arg, const void *inbuf_arg,
       out++;
       in++;
     }
+
+  clear_vec_regs();
 }
 
 
@@ -571,6 +579,8 @@ CFB_DEC_FUNC (void *context, unsigned char *iv_arg, void *outbuf_arg,
     }
 
   VEC_STORE_BE (iv_arg, 0, iv, bige_const);
+
+  clear_vec_regs();
 }
 
 
@@ -640,6 +650,8 @@ CBC_ENC_FUNC (void *context, unsigned char *iv_arg, void *outbuf_arg,
   while (nblocks);
 
   VEC_STORE_BE (iv_arg, 0, outiv, bige_const);
+
+  clear_vec_regs();
 }
 
 
@@ -845,6 +857,8 @@ CBC_DEC_FUNC (void *context, unsigned char *iv_arg, void *outbuf_arg,
     }
 
   VEC_STORE_BE (iv_arg, 0, iv, bige_const);
+
+  clear_vec_regs();
 }
 
 
@@ -874,25 +888,24 @@ CTR_ENC_FUNC (void *context, unsigned char *ctr_arg, void *outbuf_arg,
     {
       block in0, in1, in2, in3, in4, in5, in6, in7;
       block b0, b1, b2, b3, b4, b5, b6, b7;
-      block two, three, four;
+      block two, four;
       block rkey;
 
-      two   = asm_add_uint128 (one, one);
-      three = asm_add_uint128 (two, one);
-      four  = asm_add_uint128 (two, two);
+      two   = asm_add_uint16 (one, one);
+      four  = asm_add_uint16 (two, two);
 
       for (; nblocks >= 8; nblocks -= 8)
 	{
-	  b1 = asm_add_uint128 (ctr, one);
-	  b2 = asm_add_uint128 (ctr, two);
-	  b3 = asm_add_uint128 (ctr, three);
-	  b4 = asm_add_uint128 (ctr, four);
-	  b5 = asm_add_uint128 (b1, four);
-	  b6 = asm_add_uint128 (b2, four);
-	  b7 = asm_add_uint128 (b3, four);
+	  b1 = asm_add_uint16 (ctr, one);
+	  b2 = asm_add_uint16 (ctr, two);
+	  b3 = asm_add_uint16 (b1, two);
+	  b4 = asm_add_uint16 (b2, two);
+	  b5 = asm_add_uint16 (b1, four);
+	  b6 = asm_add_uint16 (b2, four);
+	  b7 = asm_add_uint16 (b3, four);
 	  b0 = asm_xor (rkey0, ctr);
 	  rkey = ALIGNED_LOAD (rk, 1);
-	  ctr = asm_add_uint128 (b4, four);
+	  ctr = asm_add_uint16 (b4, four);
 	  b1 = asm_xor (rkey0, b1);
 	  b2 = asm_xor (rkey0, b2);
 	  b3 = asm_xor (rkey0, b3);
@@ -998,11 +1011,11 @@ CTR_ENC_FUNC (void *context, unsigned char *ctr_arg, void *outbuf_arg,
 
       if (nblocks >= 4)
 	{
-	  b1 = asm_add_uint128 (ctr, one);
-	  b2 = asm_add_uint128 (ctr, two);
-	  b3 = asm_add_uint128 (ctr, three);
+	  b1 = asm_add_uint16 (ctr, one);
+	  b2 = asm_add_uint16 (ctr, two);
+	  b3 = asm_add_uint16 (b1, two);
 	  b0 = asm_xor (rkey0, ctr);
-	  ctr = asm_add_uint128 (ctr, four);
+	  ctr = asm_add_uint16 (b2, two);
 	  b1 = asm_xor (rkey0, b1);
 	  b2 = asm_xor (rkey0, b2);
 	  b3 = asm_xor (rkey0, b3);
@@ -1066,7 +1079,7 @@ CTR_ENC_FUNC (void *context, unsigned char *ctr_arg, void *outbuf_arg,
   for (; nblocks; nblocks--)
     {
       b = ctr;
-      ctr = asm_add_uint128 (ctr, one);
+      ctr = asm_add_uint16 (ctr, one);
       rkeylast = rkeylast_orig ^ VEC_LOAD_BE (in, 0, bige_const);
 
       AES_ENCRYPT (b, rounds);
@@ -1078,6 +1091,8 @@ CTR_ENC_FUNC (void *context, unsigned char *ctr_arg, void *outbuf_arg,
     }
 
   VEC_STORE_BE (ctr_arg, 0, ctr, bige_const);
+
+  clear_vec_regs();
 }
 
 
@@ -1584,6 +1599,8 @@ OCB_CRYPT_FUNC (gcry_cipher_hd_t c, void *outbuf_arg, const void *inbuf_arg,
   VEC_STORE_BE (c->u_ctr.ctr, 0, ctr, bige_const);
   c->u_mode.ocb.data_nblocks = data_nblocks;
 
+  clear_vec_regs();
+
   return 0;
 }
 
@@ -1793,6 +1810,8 @@ OCB_AUTH_FUNC (gcry_cipher_hd_t c, void *abuf_arg, size_t nblocks)
   VEC_STORE_BE (c->u_mode.ocb.aad_offset, 0, iv, bige_const);
   VEC_STORE_BE (c->u_mode.ocb.aad_sum, 0, ctr, bige_const);
   c->u_mode.ocb.aad_nblocks = data_nblocks;
+
+  clear_vec_regs();
 
   return 0;
 }
@@ -2295,6 +2314,8 @@ XTS_CRYPT_FUNC (void *context, unsigned char *tweak_arg, void *outbuf_arg,
   VEC_STORE_BE (tweak_arg, 0, tweak, bige_const);
 
 #undef GEN_TWEAK
+
+  clear_vec_regs();
 }
 
 
@@ -2541,4 +2562,6 @@ CTR32LE_ENC_FUNC(void *context, unsigned char *ctr_arg, void *outbuf_arg,
 #undef VEC_ADD_CTRLE32
 
   VEC_STORE_BE (ctr_arg, 0, vec_reve((block)ctr), bige_const);
+
+  clear_vec_regs();
 }

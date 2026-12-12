@@ -54,6 +54,16 @@
  *   for the cmov argument in crypto_kem_dec.
  *
  * - Call to xof_init and xof_close are added in gen_matrix.
+ *
+ * - Change polyvec_frombytes to raise an error.
+ *
+ * - Add encapsulation key check for FIPS 203.  Let unpack_pk and
+ *   indcpa_enc return success/error.
+ *
+ * - Add decapsulation key check for FIPS 203 in crypto_kem_dec.
+ *
+ * - Add another decapsulation key check.  Let unpack_sk and
+ *   indcpa_dec return success/error.
  */
 
 /*************** kyber/ref/polyvec.h */
@@ -65,7 +75,7 @@ static void polyvec_compress(uint8_t r[KYBER_POLYVECCOMPRESSEDBYTES], const poly
 static void polyvec_decompress(polyvec *r, const uint8_t a[KYBER_POLYVECCOMPRESSEDBYTES]);
 
 static void polyvec_tobytes(uint8_t r[KYBER_POLYVECBYTES], const polyvec *a);
-static void polyvec_frombytes(polyvec *r, const uint8_t a[KYBER_POLYVECBYTES]);
+static int polyvec_frombytes(polyvec *r, const uint8_t a[KYBER_POLYVECBYTES]);
 
 static void polyvec_ntt(polyvec *r);
 static void polyvec_invntt_tomont(polyvec *r);
@@ -83,14 +93,14 @@ static void indcpa_keypair_derand(uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
                                   uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES],
                                   const uint8_t coins[KYBER_SYMBYTES]);
 
-static void indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
-                       const uint8_t m[KYBER_INDCPA_MSGBYTES],
-                       const uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
-                       const uint8_t coins[KYBER_SYMBYTES]);
+static int indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
+                      const uint8_t m[KYBER_INDCPA_MSGBYTES],
+                      const uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
+                      const uint8_t coins[KYBER_SYMBYTES]);
 
-static void indcpa_dec(uint8_t m[KYBER_INDCPA_MSGBYTES],
-                       const uint8_t c[KYBER_INDCPA_BYTES],
-                       const uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES]);
+static int indcpa_dec(uint8_t m[KYBER_INDCPA_MSGBYTES],
+                      const uint8_t c[KYBER_INDCPA_BYTES],
+                      const uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES]);
 
 /*************** kyber/ref/kem.h */
 
@@ -128,13 +138,17 @@ static void pack_pk(uint8_t r[KYBER_INDCPA_PUBLICKEYBYTES],
 * Arguments:   - polyvec *pk: pointer to output public-key polynomial vector
 *              - uint8_t *seed: pointer to output seed to generate matrix A
 *              - const uint8_t *packedpk: pointer to input serialized public key
+*
+* Returns 0 (success)
 **************************************************/
-static void unpack_pk(polyvec *pk,
-                      uint8_t seed[KYBER_SYMBYTES],
-                      const uint8_t packedpk[KYBER_INDCPA_PUBLICKEYBYTES])
+static int unpack_pk(polyvec *pk,
+                     uint8_t seed[KYBER_SYMBYTES],
+                     const uint8_t packedpk[KYBER_INDCPA_PUBLICKEYBYTES])
 {
-  polyvec_frombytes(pk, packedpk);
+  if (polyvec_frombytes(pk, packedpk) < 0)
+    return -1;
   memcpy(seed, packedpk+KYBER_POLYVECBYTES, KYBER_SYMBYTES);
+  return 0;
 }
 
 /*************************************************
@@ -157,10 +171,12 @@ static void pack_sk(uint8_t r[KYBER_INDCPA_SECRETKEYBYTES], polyvec *sk)
 *
 * Arguments:   - polyvec *sk: pointer to output vector of polynomials (secret key)
 *              - const uint8_t *packedsk: pointer to input serialized secret key
+*
+* Returns 0 (success)
 **************************************************/
-static void unpack_sk(polyvec *sk, const uint8_t packedsk[KYBER_INDCPA_SECRETKEYBYTES])
+static int unpack_sk(polyvec *sk, const uint8_t packedsk[KYBER_INDCPA_SECRETKEYBYTES])
 {
-  polyvec_frombytes(sk, packedsk);
+  return polyvec_frombytes(sk, packedsk);
 }
 
 /*************************************************
@@ -211,12 +227,16 @@ static void unpack_ciphertext(polyvec *b, poly *v, const uint8_t c[KYBER_INDCPA_
 *              - const uint8_t *seed: pointer to input seed
 *              - int transposed: boolean deciding whether A or A^T is generated
 **************************************************/
+#if(XOF_BLOCKBYTES % 3)
+#error "Implementation of gen_matrix assumes that XOF_BLOCKBYTES is a multiple of 3"
+#endif
+
 #define GEN_MATRIX_NBLOCKS ((12*KYBER_N/8*(1 << 12)/KYBER_Q + XOF_BLOCKBYTES)/XOF_BLOCKBYTES)
 void gen_matrix(polyvec *a, const uint8_t seed[KYBER_SYMBYTES], int transposed)
 {
-  unsigned int ctr, i, j, k;
-  unsigned int buflen, off;
-  uint8_t buf[GEN_MATRIX_NBLOCKS*XOF_BLOCKBYTES+2];
+  unsigned int ctr, i, j;
+  unsigned int buflen;
+  uint8_t buf[GEN_MATRIX_NBLOCKS*XOF_BLOCKBYTES];
   xof_state state;
 
   for(i=0;i<KYBER_K;i++) {
@@ -232,11 +252,8 @@ void gen_matrix(polyvec *a, const uint8_t seed[KYBER_SYMBYTES], int transposed)
       ctr = rej_uniform(a[i].vec[j].coeffs, KYBER_N, buf, buflen);
 
       while(ctr < KYBER_N) {
-        off = buflen % 3;
-        for(k = 0; k < off; k++)
-          buf[k] = buf[buflen - off + k];
-        xof_squeezeblocks(buf + off, 1, &state);
-        buflen = off + XOF_BLOCKBYTES;
+        xof_squeezeblocks(buf, 1, &state);
+        buflen = XOF_BLOCKBYTES;
         ctr += rej_uniform(a[i].vec[j].coeffs + ctr, KYBER_N - ctr, buf, buflen);
       }
       xof_close (&state);
@@ -268,7 +285,9 @@ void indcpa_keypair_derand(uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
   uint8_t nonce = 0;
   polyvec a[KYBER_K], e, pkpv, skpv;
 
-  hash_g(buf, coins, KYBER_SYMBYTES);
+  memcpy(buf, coins, KYBER_SYMBYTES);
+  buf[KYBER_SYMBYTES] = KYBER_K;
+  hash_g(buf, buf, KYBER_SYMBYTES+1);
 
   gen_a(a, publicseed);
 
@@ -309,11 +328,13 @@ void indcpa_keypair_derand(uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
 *              - const uint8_t *coins: pointer to input random coins used as seed
 *                                      (of length KYBER_SYMBYTES) to deterministically
 *                                      generate all randomness
+*
+* Returns 0 (success)
 **************************************************/
-void indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
-                const uint8_t m[KYBER_INDCPA_MSGBYTES],
-                const uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
-                const uint8_t coins[KYBER_SYMBYTES])
+int indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
+               const uint8_t m[KYBER_INDCPA_MSGBYTES],
+               const uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
+               const uint8_t coins[KYBER_SYMBYTES])
 {
   unsigned int i;
   uint8_t seed[KYBER_SYMBYTES];
@@ -321,7 +342,10 @@ void indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
   polyvec sp, pkpv, ep, at[KYBER_K], b;
   poly v, k, epp;
 
-  unpack_pk(&pkpv, seed, pk);
+  /* Encapsulation key check.  */
+  if (unpack_pk(&pkpv, seed, pk) < 0)
+    return -1;
+
   poly_frommsg(&k, m);
   gen_at(at, seed);
 
@@ -349,6 +373,7 @@ void indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
   poly_reduce(&v);
 
   pack_ciphertext(c, &b, &v);
+  return 0;
 }
 
 /*************************************************
@@ -363,16 +388,19 @@ void indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
 *                                  (of length KYBER_INDCPA_BYTES)
 *              - const uint8_t *sk: pointer to input secret key
 *                                   (of length KYBER_INDCPA_SECRETKEYBYTES)
+*
+* Returns 0 (success)
 **************************************************/
-void indcpa_dec(uint8_t m[KYBER_INDCPA_MSGBYTES],
-                const uint8_t c[KYBER_INDCPA_BYTES],
-                const uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES])
+int indcpa_dec(uint8_t m[KYBER_INDCPA_MSGBYTES],
+               const uint8_t c[KYBER_INDCPA_BYTES],
+               const uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES])
 {
   polyvec b, skpv;
   poly v, mp;
 
   unpack_ciphertext(&b, &v, c);
-  unpack_sk(&skpv, sk);
+  if (unpack_sk(&skpv, sk) < 0)
+    return -1;
 
   polyvec_ntt(&b);
   polyvec_basemul_acc_montgomery(&mp, &skpv, &b);
@@ -382,6 +410,7 @@ void indcpa_dec(uint8_t m[KYBER_INDCPA_MSGBYTES],
   poly_reduce(&mp);
 
   poly_tomsg(m, &mp);
+  return 0;
 }
 
 /*************** kyber/ref/kem.c */
@@ -409,28 +438,6 @@ int crypto_kem_keypair_derand(uint8_t *pk,
   hash_h(sk+KYBER_SECRETKEYBYTES-2*KYBER_SYMBYTES, pk, KYBER_PUBLICKEYBYTES);
   /* Value z for pseudo-random output on reject */
   memcpy(sk+KYBER_SECRETKEYBYTES-KYBER_SYMBYTES, coins+KYBER_SYMBYTES, KYBER_SYMBYTES);
-  return 0;
-}
-
-/*************************************************
-* Name:        crypto_kem_keypair
-*
-* Description: Generates public and private key
-*              for CCA-secure Kyber key encapsulation mechanism
-*
-* Arguments:   - uint8_t *pk: pointer to output public key
-*                (an already allocated array of KYBER_PUBLICKEYBYTES bytes)
-*              - uint8_t *sk: pointer to output private key
-*                (an already allocated array of KYBER_SECRETKEYBYTES bytes)
-*
-* Returns 0 (success)
-**************************************************/
-int crypto_kem_keypair(uint8_t *pk,
-                       uint8_t *sk)
-{
-  uint8_t coins[2*KYBER_SYMBYTES];
-  randombytes(coins, 2*KYBER_SYMBYTES);
-  crypto_kem_keypair_derand(pk, sk, coins);
   return 0;
 }
 
@@ -467,34 +474,10 @@ int crypto_kem_enc_derand(uint8_t *ct,
   hash_g(kr, buf, 2*KYBER_SYMBYTES);
 
   /* coins are in kr+KYBER_SYMBYTES */
-  indcpa_enc(ct, buf, pk, kr+KYBER_SYMBYTES);
+  if (indcpa_enc(ct, buf, pk, kr+KYBER_SYMBYTES) < 0)
+    return -1;
 
   memcpy(ss,kr,KYBER_SYMBYTES);
-  return 0;
-}
-
-/*************************************************
-* Name:        crypto_kem_enc
-*
-* Description: Generates cipher text and shared
-*              secret for given public key
-*
-* Arguments:   - uint8_t *ct: pointer to output cipher text
-*                (an already allocated array of KYBER_CIPHERTEXTBYTES bytes)
-*              - uint8_t *ss: pointer to output shared secret
-*                (an already allocated array of KYBER_SSBYTES bytes)
-*              - const uint8_t *pk: pointer to input public key
-*                (an already allocated array of KYBER_PUBLICKEYBYTES bytes)
-*
-* Returns 0 (success)
-**************************************************/
-int crypto_kem_enc(uint8_t *ct,
-                   uint8_t *ss,
-                   const uint8_t *pk)
-{
-  uint8_t coins[KYBER_SYMBYTES];
-  randombytes(coins, KYBER_SYMBYTES);
-  crypto_kem_enc_derand(ct, ss, pk, coins);
   return 0;
 }
 
@@ -523,17 +506,26 @@ int crypto_kem_dec(uint8_t *ss,
   uint8_t buf[2*KYBER_SYMBYTES];
   /* Will contain key, coins */
   uint8_t kr[2*KYBER_SYMBYTES];
-  uint8_t cmp[KYBER_CIPHERTEXTBYTES+KYBER_SYMBYTES];
+  uint8_t cmp[KYBER_CIPHERTEXTBYTES];
   const uint8_t *pk = sk+KYBER_INDCPA_SECRETKEYBYTES;
 
-  indcpa_dec(buf, ct, sk);
+  /* Decapsulation key check.
+     Use the memory of BUF+KYBER_SYMBYTES for this.  */
+  hash_h(buf+KYBER_SYMBYTES, sk+KYBER_INDCPA_SECRETKEYBYTES,
+	 KYBER_PUBLICKEYBYTES);
+  if (memcmp(buf+KYBER_SYMBYTES, sk+KYBER_SECRETKEYBYTES-2*KYBER_SYMBYTES,
+	     KYBER_SYMBYTES))
+    return -1;
+
+  if (indcpa_dec(buf, ct, sk) < 0)
+    return -1;
 
   /* Multitarget countermeasure for coins + contributory KEM */
-  memcpy(buf+KYBER_SYMBYTES, sk+KYBER_SECRETKEYBYTES-2*KYBER_SYMBYTES, KYBER_SYMBYTES);
   hash_g(kr, buf, 2*KYBER_SYMBYTES);
 
   /* coins are in kr+KYBER_SYMBYTES */
-  indcpa_enc(cmp, buf, pk, kr+KYBER_SYMBYTES);
+  if (indcpa_enc(cmp, buf, pk, kr+KYBER_SYMBYTES) < 0)
+    return -1;
 
   success = verify1(ct, cmp, KYBER_CIPHERTEXTBYTES);
 
@@ -568,7 +560,7 @@ void polyvec_compress(uint8_t r[KYBER_POLYVECCOMPRESSEDBYTES], const polyvec *a)
     for(j=0;j<KYBER_N/8;j++) {
       for(k=0;k<8;k++) {
         t[k]  = a->vec[i].coeffs[8*j+k];
-        t[k] += ((int16_t)t[k] >> 15) & KYBER_Q;
+        t[k] += ct_ulong_gen_mask((uint16_t)t[k] >> 15) & KYBER_Q;
 /*      t[k]  = ((((uint32_t)t[k] << 11) + KYBER_Q/2)/KYBER_Q) & 0x7ff; */
         d0 = t[k];
         d0 <<= 11;
@@ -599,7 +591,7 @@ void polyvec_compress(uint8_t r[KYBER_POLYVECCOMPRESSEDBYTES], const polyvec *a)
     for(j=0;j<KYBER_N/4;j++) {
       for(k=0;k<4;k++) {
         t[k]  = a->vec[i].coeffs[4*j+k];
-        t[k] += ((int16_t)t[k] >> 15) & KYBER_Q;
+        t[k] += ct_ulong_gen_mask((uint16_t)t[k] >> 15) & KYBER_Q;
 /*      t[k]  = ((((uint32_t)t[k] << 10) + KYBER_Q/2)/ KYBER_Q) & 0x3ff; */
         d0 = t[k];
         d0 <<= 10;
@@ -698,12 +690,16 @@ void polyvec_tobytes(uint8_t r[KYBER_POLYVECBYTES], const polyvec *a)
 * Arguments:   - uint8_t *r:       pointer to output byte array
 *              - const polyvec *a: pointer to input vector of polynomials
 *                                  (of length KYBER_POLYVECBYTES)
+*
+* Returns 0 (success)
 **************************************************/
-void polyvec_frombytes(polyvec *r, const uint8_t a[KYBER_POLYVECBYTES])
+int polyvec_frombytes(polyvec *r, const uint8_t a[KYBER_POLYVECBYTES])
 {
   unsigned int i;
   for(i=0;i<KYBER_K;i++)
-    poly_frombytes(&r->vec[i], a+i*KYBER_POLYBYTES);
+    if (poly_frombytes(&r->vec[i], a+i*KYBER_POLYBYTES) < 0)
+      return -1;
+  return 0;
 }
 
 /*************************************************
@@ -800,8 +796,6 @@ void polyvec_add(polyvec *r, const polyvec *a, const polyvec *b)
 #undef poly_getnoise_eta1
 #undef crypto_kem_keypair_derand
 #undef crypto_kem_enc_derand
-#undef crypto_kem_keypair
-#undef crypto_kem_enc
 #undef crypto_kem_dec
 #undef polyvec
 #undef polyvec_compress
