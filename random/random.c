@@ -39,8 +39,9 @@
 #include "rand-internal.h"
 #include "cipher.h"         /* For _gcry_sha1_hash_buffer().  */
 
-/* The name of a file used to globally configure the RNG. */
-#define RANDOM_CONF_FILE "/etc/gcrypt/random.conf"
+/* The name of a file used to globally configure the RNG.
+ * Do not use this macro directly; use get_random_conf_file.  */
+#define RANDOM_CONF_FILE "random.conf"
 
 
 /* If not NULL a progress function called from certain places and the
@@ -62,7 +63,8 @@ static struct
    generation.  */
 GPGRT_LOCK_DEFINE (nonce_buffer_lock);
 
-
+/* Finish the use of the nonce buffer.  */
+static void finalize_nonce_buffer (void);
 
 /* ---  Functions  --- */
 
@@ -88,6 +90,26 @@ _gcry_random_progress (const char *what, int printchar, int current, int total)
 }
 
 
+static const char *
+get_random_conf_file (void)
+{
+#ifdef HAVE_W32_SYSTEM
+  static char *fname;
+
+  if (!fname)
+    {
+      const char *sysconfdir = _gcry_get_sysconfdir();
+
+      fname = xmalloc (strlen (sysconfdir) + strlen (RANDOM_CONF_FILE) + 1);
+      strcpy (fname, sysconfdir);
+      strcat (fname, RANDOM_CONF_FILE);
+    }
+  return fname;
+#else
+  return "/etc/gcrypt/" RANDOM_CONF_FILE;
+#endif
+}
+
 /* Read a file with configure options.  The file is a simple text file
  * where empty lines and lines with the first non white-space
  * character being '#' are ignored.  Supported configure options are:
@@ -102,7 +124,7 @@ _gcry_random_progress (const char *what, int printchar, int current, int total)
 unsigned int
 _gcry_random_read_conf (void)
 {
-  const char *fname = RANDOM_CONF_FILE;
+  const char *fname = get_random_conf_file ();
   FILE *fp;
   char buffer[256];
   char *p, *pend;
@@ -176,8 +198,8 @@ _gcry_set_preferred_rng_type (int type)
     }
   else if (any_init)
     {
-      /* After any initialization has been done we only allow to
-         upgrade to the standard RNG (handled above).  All other
+      /* After any initialization has been done we only allow
+         upgrading to the standard RNG (handled above).  All other
          requests are ignored.  The idea is that the application needs
          to declare a preference for a weaker RNG as soon as possible
          and before any library sets a preference.  We assume that a
@@ -246,6 +268,8 @@ _gcry_random_close_fds (void)
     _gcry_rngsystem_close_fds ();
   else
     _gcry_rngcsprng_close_fds ();
+
+  finalize_nonce_buffer ();
 }
 
 
@@ -458,13 +482,15 @@ _gcry_fast_random_poll (void)
 }
 
 
+/* This variable is to see the nonce buffer is initialized and in use.
+   Protected by NONCE_BUFFER_LOCK.  */
+static int nonce_buffer_initialized = 0;
 
 /* Create an unpredicable nonce of LENGTH bytes in BUFFER. */
 void
 _gcry_create_nonce (void *buffer, size_t length)
 {
   static unsigned char nonce_buffer[20+8];
-  static int nonce_buffer_initialized = 0;
   static volatile pid_t my_pid; /* The volatile is there to make sure the
                                    compiler does not optimize the code away
                                    in case the getpid function is badly
@@ -541,6 +567,30 @@ _gcry_create_nonce (void *buffer, size_t length)
       n = length > 20? 20 : length;
       memcpy (p, nonce_buffer, n);
     }
+
+  /* Release the nonce buffer lock. */
+  err = gpgrt_lock_unlock (&nonce_buffer_lock);
+  if (err)
+    log_fatal ("failed to release the nonce buffer lock: %s\n",
+               gpg_strerror (err));
+}
+
+
+/* Finish the use of the nonce buffer.  Clear the variable, so that
+   the nonce buffer will be initialized again when it will be
+   re-opened.  */
+static void
+finalize_nonce_buffer (void)
+{
+  int err;
+
+  /* Acquire the nonce buffer lock. */
+  err = gpgrt_lock_lock (&nonce_buffer_lock);
+  if (err)
+    log_fatal ("failed to acquire the nonce buffer lock: %s\n",
+               gpg_strerror (err));
+
+  nonce_buffer_initialized = 0;
 
   /* Release the nonce buffer lock. */
   err = gpgrt_lock_unlock (&nonce_buffer_lock);

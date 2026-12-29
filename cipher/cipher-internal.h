@@ -112,6 +112,12 @@
 #endif
 #endif /* GCM_USE_ARM_NEON */
 
+/* GCM_USE_AARCH64 indicates whether to compile GCM with AArch64 SIMD code. */
+#undef GCM_USE_AARCH64
+#if defined(__AARCH64EL__) && defined(HAVE_COMPATIBLE_GCC_AARCH64_PLATFORM_AS)
+# define GCM_USE_AARCH64 1
+#endif
+
 /* GCM_USE_S390X_CRYPTO indicates whether to enable zSeries code. */
 #undef GCM_USE_S390X_CRYPTO
 #if defined(HAVE_GCC_INLINE_ASM_S390X)
@@ -129,6 +135,23 @@
 #  define NEED_16BYTE_ALIGNED_CONTEXT 1 /* this also aligns gcm_table */
 #endif
 #endif /* GCM_USE_PPC_VPMSUM */
+
+/* GCM_USE_RISCV_ZBB_ZBC indicates whether to compile GCM with RISC-V Zbb+Zbc
+ * code. */
+#undef GCM_USE_RISCV_ZBB_ZBC
+#if defined (__riscv) && (__riscv_xlen == 64) && \
+    defined(HAVE_GCC_INLINE_ASM_RISCV)
+# define GCM_USE_RISCV_ZBB_ZBC 1
+#endif
+
+/* GCM_USE_RISCV_V_ZVKG indicates whether to enable RISC-V vector Zvkg
+ * code. */
+#undef GCM_USE_RISCV_ZVKG
+#if defined (__riscv) && \
+    defined(HAVE_COMPATIBLE_CC_RISCV_VECTOR_INTRINSICS) && \
+    defined(HAVE_COMPATIBLE_CC_RISCV_VECTOR_CRYPTO_INTRINSICS)
+# define GCM_USE_RISCV_ZVKG 1
+#endif
 
 typedef unsigned int (*ghash_fn_t) (gcry_cipher_hd_t c, byte *result,
                                     const byte *buf, size_t nblocks);
@@ -173,8 +196,8 @@ typedef struct cipher_bulk_ops
 		  const void *inbuf_arg, size_t nblocks);
   void (*ofb_enc)(void *context, unsigned char *iv, void *outbuf_arg,
 		  const void *inbuf_arg, size_t nblocks);
-  void (*ctr_enc)(void *context, unsigned char *iv, void *outbuf_arg,
-		  const void *inbuf_arg, size_t nblocks);
+  void (*ctr16be_enc)(void *context, unsigned char *iv, void *outbuf_arg,
+		      const void *inbuf_arg, size_t nblocks);
   void (*ctr32le_enc)(void *context, unsigned char *iv, void *outbuf_arg,
 		      const void *inbuf_arg, size_t nblocks);
   size_t (*ocb_crypt)(gcry_cipher_hd_t c, void *outbuf_arg,
@@ -233,7 +256,7 @@ struct gcry_cipher_handle
   gcry_cipher_spec_t *spec;
 
   /* The algorithm id.  This is a hack required because the module
-     interface does not easily allow to retrieve this value. */
+     interface does not easily allow retrieving this value. */
   int algo;
 
   /* A structure with function pointers for mode operations. */
@@ -338,7 +361,7 @@ struct gcry_cipher_handle
       } u_tag;
 
       /* Space to save partial input lengths for MAC. */
-      unsigned char macbuf[GCRY_CCM_BLOCK_LEN];
+      unsigned char macbuf[GCRY_GCM_BLOCK_LEN];
       int mac_unused;  /* Number of unprocessed bytes in MACBUF. */
 
       /* byte counters for GCM */
@@ -467,11 +490,11 @@ struct gcry_cipher_handle
     } wrap;
   } u_mode;
 
-  /* What follows are two contexts of the cipher in use.  The first
-     one needs to be aligned well enough for the cipher operation
-     whereas the second one is a copy created by cipher_setkey and
-     used by cipher_reset.  That second copy has no need for proper
-     aligment because it is only accessed by memcpy.  */
+  /* What follows is the context of the cipher in use, aligned well
+     enough for the cipher operation.  For ciphers with
+     'restore_ctx_on_reset' flag, it is followed by a copy created by
+     cipher_setkey and used by cipher_reset.  That second copy has no
+     need for proper aligment because it is only accessed by memcpy.  */
   cipher_context_alignment_t context;
 };
 
@@ -769,7 +792,7 @@ ocb_get_l (gcry_cipher_hd_t c, u64 n)
         : [low] "r" ((unsigned long)n)
         : "cc");
 #else
-  ntz = _gcry_ctz (n);
+  ntz = _gcry_ctz_no_zero (n);
 #endif
 
   return c->u_mode.ocb.L[ntz];
@@ -781,18 +804,30 @@ static inline unsigned int _gcry_blocksize_shift(gcry_cipher_hd_t c)
 {
   /* Only blocksizes 8 and 16 are used. Return value in such way
    * that compiler can optimize calling functions based on this.  */
-  return c->spec->blocksize == 8 ? 3 : 4;
+  return UNLIKELY(c->spec->blocksize == 8) ? 3 : 4;
 }
 
 
-/* Optimized function for adding value to cipher block. */
+/* Add 32-bit or 64-bit size_t to 2x32-bit byte counter. */
+static inline int
+cipher_bytecounter_add (u32 ctr[2], size_t add)
+{
+  u64 bytecounter = ((u64)ctr[1] << 32) + ctr[0];
+  bytecounter += add;
+  ctr[0] = bytecounter;
+  ctr[1] = bytecounter >> 32;
+  return bytecounter < add;
+}
+
+
+/* Optimized function for block-size big-endian addition. */
 static inline void
-cipher_block_add(void *_dstsrc, unsigned int add, size_t blocksize)
+cipher_block_add(void *_dstsrc, u64 add, size_t blocksize)
 {
   byte *dstsrc = _dstsrc;
   u64 s[2];
 
-  if (blocksize == 8)
+  if (UNLIKELY(blocksize == 8))
     {
       buf_put_be64(dstsrc + 0, buf_get_be64(dstsrc + 0) + add);
     }
@@ -808,6 +843,19 @@ cipher_block_add(void *_dstsrc, unsigned int add, size_t blocksize)
 }
 
 
+/* Optimized function for 16-bit big-endian addition to cipher block. */
+static inline void
+cipher_block_add_be16(void *_dstsrc, unsigned int add, size_t blocksize)
+{
+  byte *dstsrc = _dstsrc;
+
+  add += dstsrc[blocksize - 1];
+  add += dstsrc[blocksize - 2] << 8;
+  dstsrc[blocksize - 1] = add;
+  dstsrc[blocksize - 2] = add >> 8;
+}
+
+
 /* Optimized function for cipher block copying */
 static inline void
 cipher_block_cpy(void *_dst, const void *_src, size_t blocksize)
@@ -816,7 +864,7 @@ cipher_block_cpy(void *_dst, const void *_src, size_t blocksize)
   const byte *src = _src;
   u64 s[2];
 
-  if (blocksize == 8)
+  if (UNLIKELY(blocksize == 8))
     {
       buf_put_he64(dst + 0, buf_get_he64(src + 0));
     }
@@ -841,7 +889,7 @@ cipher_block_xor(void *_dst, const void *_src1, const void *_src2,
   u64 s1[2];
   u64 s2[2];
 
-  if (blocksize == 8)
+  if (UNLIKELY(blocksize == 8))
     {
       buf_put_he64(dst + 0, buf_get_he64(src1 + 0) ^ buf_get_he64(src2 + 0));
     }
@@ -877,7 +925,7 @@ cipher_block_xor_2dst(void *_dst1, void *_dst2, const void *_src,
   u64 d2[2];
   u64 s[2];
 
-  if (blocksize == 8)
+  if (UNLIKELY(blocksize == 8))
     {
       d2[0] = buf_get_he64(dst2 + 0) ^ buf_get_he64(src + 0);
       buf_put_he64(dst2 + 0, d2[0]);
@@ -914,7 +962,7 @@ cipher_block_xor_n_copy_2(void *_dst_xor, const void *_src_xor,
   u64 sx[2];
   u64 sdc[2];
 
-  if (blocksize == 8)
+  if (UNLIKELY(blocksize == 8))
     {
       sc[0] = buf_get_he64(src_cpy + 0);
       buf_put_he64(dst_xor + 0,
@@ -948,7 +996,7 @@ cipher_block_bswap (void *_dst_bswap, const void *_src_bswap,
   const byte *src_bswap = _src_bswap;
   u64 t[2];
 
-  if (blocksize == 8)
+  if (UNLIKELY(blocksize == 8))
     {
       buf_put_le64(dst_bswap, buf_get_be64(src_bswap));
     }

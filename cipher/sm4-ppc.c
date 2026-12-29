@@ -25,6 +25,7 @@
     defined(HAVE_GCC_INLINE_ASM_PPC_ALTIVEC) && \
     !defined(WORDS_BIGENDIAN) && (__GNUC__ >= 4)
 
+#include "simd-common-ppc.h"
 #include <altivec.h>
 #include "bufhelp.h"
 
@@ -292,50 +293,55 @@ sm4_ppc_crypt_blk1_4(u32 *rk, byte *out, const byte *in, size_t nblks)
     vec_xst((vector16x_u8)vec_revb(ra0), 0, out + 3 * 16);
 }
 
-static ASM_FUNC_ATTR_INLINE void
+static ASM_FUNC_ATTR_INLINE unsigned int
 sm4_ppc_crypt_blk1_16(u32 *rk, byte *out, const byte *in, size_t nblks)
 {
   if (nblks >= 16)
     {
       sm4_ppc_crypt_blk16(rk, out, in);
-      return;
+    }
+  else
+    {
+      while (nblks >= 8)
+	{
+	  sm4_ppc_crypt_blk8(rk, out, in);
+	  in += 8 * 16;
+	  out += 8 * 16;
+	  nblks -= 8;
+	}
+
+      while (nblks)
+	{
+	  size_t currblks = nblks > 4 ? 4 : nblks;
+	  sm4_ppc_crypt_blk1_4(rk, out, in, currblks);
+	  in += currblks * 16;
+	  out += currblks * 16;
+	  nblks -= currblks;
+	}
     }
 
-  while (nblks >= 8)
-    {
-      sm4_ppc_crypt_blk8(rk, out, in);
-      in += 8 * 16;
-      out += 8 * 16;
-      nblks -= 8;
-    }
+  clear_vec_regs();
 
-  while (nblks)
-    {
-      size_t currblks = nblks > 4 ? 4 : nblks;
-      sm4_ppc_crypt_blk1_4(rk, out, in, currblks);
-      in += currblks * 16;
-      out += currblks * 16;
-      nblks -= currblks;
-    }
+  return 0;
 }
 
-ASM_FUNC_ATTR_NOINLINE FUNC_ATTR_TARGET_P8 void
+ASM_FUNC_ATTR_NOINLINE FUNC_ATTR_TARGET_P8 unsigned int
 _gcry_sm4_ppc8le_crypt_blk1_16(u32 *rk, byte *out, const byte *in,
 			       size_t nblks)
 {
-  sm4_ppc_crypt_blk1_16(rk, out, in, nblks);
+  return sm4_ppc_crypt_blk1_16(rk, out, in, nblks);
 }
 
-ASM_FUNC_ATTR_NOINLINE FUNC_ATTR_TARGET_P9 void
+ASM_FUNC_ATTR_NOINLINE FUNC_ATTR_TARGET_P9 unsigned int
 _gcry_sm4_ppc9le_crypt_blk1_16(u32 *rk, byte *out, const byte *in,
 			       size_t nblks)
 {
 #ifdef HAVE_FUNC_ATTR_TARGET
   /* Inline for POWER9 target optimization. */
-  sm4_ppc_crypt_blk1_16(rk, out, in, nblks);
+  return sm4_ppc_crypt_blk1_16(rk, out, in, nblks);
 #else
   /* Target selecting not working, just call the other noinline function. */
-  _gcry_sm4_ppc8le_crypt_blk1_16(rk, out, in, nblks);
+  return _gcry_sm4_ppc8le_crypt_blk1_16(rk, out, in, nblks);
 #endif
 }
 
